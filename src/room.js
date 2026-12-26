@@ -245,7 +245,7 @@ async function showRoom(room){
   root().innerHTML='<div class="modal-backdrop" id="room-backdrop"><section class="modal room-modal" role="dialog" aria-modal="true"></section></div>';
   renderRoom();
   roomChannel=supabase.channel("room-members-"+room.id).on("postgres_changes",{event:"*",schema:"public",table:"room_players",filter:"room_id=eq."+room.id},async()=>{try{await loadMembers();if(!session)renderRoom();}catch(e){showToast(e.message);}}).subscribe();
-  sessionChannel=supabase.channel("game-session-"+room.id).on("postgres_changes",{event:"*",schema:"public",table:"game_sessions",filter:"room_id=eq."+room.id},async()=>{try{await loadSession();renderRoom();}catch(e){showToast(e.message);}}).subscribe();
+  sessionChannel=supabase.channel("game-session-"+room.id).on("postgres_changes",{event:"*",schema:"public",table:"game_sessions",filter:"room_id=eq."+room.id},async()=>{try{await loadSession();renderRoom();}catch(e){showToast(e.message);}}).on("broadcast",{event:"race3d"},({payload})=>window.dispatchEvent(new CustomEvent("budae:race3d",{detail:payload}))).subscribe();
   root().querySelector("#room-backdrop").onclick=e=>{if(e.target.id==="room-backdrop")leaveRoom();};
   if(bombTimer)clearInterval(bombTimer);
   bombTimer=setInterval(async()=>{
