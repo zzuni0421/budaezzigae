@@ -61,3 +61,91 @@ begin
 exception when duplicate_object then null;
 when undefined_object then null;
 end $$;
+
+
+-- 폭탄 자동 처리: 참가자 브라우저가 타이머를 감시하되, 탈락 처리는 DB 잠금으로 한 번만 수행한다.
+create or replace function public.advance_bomb_if_expired(p_room_id uuid)
+returns public.game_sessions
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  g public.game_sessions;
+  holder_id text;
+  dead_ids text[];
+  alive_ids text[];
+  next_holder text;
+  next_state jsonb;
+begin
+  if not exists (
+    select 1 from public.room_players
+    where room_id = p_room_id and user_id = auth.uid()
+  ) then
+    raise exception '이 방의 참가자만 폭탄 게임을 진행할 수 있어.';
+  end if;
+
+  select * into g
+  from public.game_sessions
+  where room_id = p_room_id
+  for update;
+
+  if not found then raise exception '게임이 시작되지 않았어.'; end if;
+  if g.game_type <> 'bomb' or g.phase = 'finished' then return g; end if;
+  if coalesce((g.state->>'deadline')::numeric, 0) > extract(epoch from clock_timestamp()) * 1000 then
+    return g;
+  end if;
+
+  holder_id := g.state->>'holder';
+  if holder_id is null then return g; end if;
+
+  select coalesce(array_agg(value), array[]::text[])
+  into dead_ids
+  from jsonb_array_elements_text(coalesce(g.state->'dead','[]'::jsonb));
+
+  if not (holder_id = any(dead_ids)) then
+    dead_ids := array_append(dead_ids, holder_id);
+  end if;
+
+  select coalesce(array_agg(p.user_id::text), array[]::text[])
+  into alive_ids
+  from public.room_players p
+  where p.room_id = p_room_id
+    and not (p.user_id::text = any(dead_ids));
+
+  next_state := jsonb_set(
+    jsonb_set(g.state, '{dead}', to_jsonb(dead_ids), true),
+    '{log}',
+    coalesce(g.state->'log','[]'::jsonb) || jsonb_build_array(
+      coalesce((select nickname from public.room_players where room_id=p_room_id and user_id=holder_id::uuid), '플레이어') || '에게 폭탄이 터졌어!'
+    ),
+    true
+  );
+
+  if cardinality(alive_ids) <= 1 then
+    next_state := jsonb_set(next_state, '{result}',
+      to_jsonb(coalesce((select nickname from public.room_players where room_id=p_room_id and user_id=alive_ids[1]::uuid), '생존자 없음') || ' 최종 생존!'), true);
+    update public.game_sessions
+    set phase='finished', state=next_state, updated_at=now()
+    where room_id=p_room_id returning * into g;
+    return g;
+  end if;
+
+  select user_id::text into next_holder
+  from public.room_players
+  where room_id=p_room_id and user_id::text = any(alive_ids)
+  order by random()
+  limit 1;
+
+  next_state := jsonb_set(next_state, '{holder}', to_jsonb(next_holder), true);
+  next_state := jsonb_set(next_state, '{deadline}',
+    to_jsonb((extract(epoch from clock_timestamp()) * 1000)::bigint + 12000), true);
+
+  update public.game_sessions
+  set state=next_state, updated_at=now()
+  where room_id=p_room_id returning * into g;
+  return g;
+end;
+$$;
+
+grant execute on function public.advance_bomb_if_expired(uuid) to authenticated;
