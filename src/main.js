@@ -17,8 +17,8 @@ const games = [
 ];
 
 const app = document.querySelector("#app");
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "https://ulwtlwkjukkjdsbqwbvs.supabase.co";
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_SPIUxKNo9keMjoew-BqODQ_wLYMv7O1";
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 window.BJ = { supabase, games, showToast: (message) => showToast(message) };
 import("./room.js").catch(error => console.error("Room module load failed", error));
