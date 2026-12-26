@@ -7,7 +7,7 @@ const keyState=new Set();
 export function mount3DRace({container,gameType,players,userId,channel}){
   if(!container)return ()=>{};
   const isKart=gameType==="kart";
-  const roster=players.map((p,i)=>({id:p.id,name:p.name,color:COLORS[i%COLORS.length],progress:0,lane:0,speed:0,jump:0,slide:0,finished:false,hitAt:-1}));
+  const roster=players.map((p,i)=>({id:p.id,name:p.name,color:COLORS[i%COLORS.length],progress:0,lane:(i-(players.length-1)/2)*.65,speed:0,jump:0,slide:0,finished:false,hitAt:-1}));
   const byId=new Map(roster.map(p=>[p.id,p]));
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(isKart?0xb9d9ec:0xb9d9df);
@@ -78,7 +78,7 @@ export function mount3DRace({container,gameType,players,userId,channel}){
   const resize=()=>{const w=container.clientWidth||800,h=container.clientHeight||480;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);};resize();const ro=new ResizeObserver(resize);ro.observe(container);
   const broadcast=async()=>{if(!channel||!local)return;try{await channel.send({type:"broadcast",event:"race3d",payload:{id:userId,progress:local.progress,lane:local.lane,speed:local.speed,jump:local.jump,slide:local.slide,finished:local.finished,at:Date.now()}});}catch{}};
   const onBroadcast=({payload})=>{if(!payload||payload.id===userId)return;const p=byId.get(payload.id);if(!p)return;Object.assign(p,{progress:payload.progress||0,lane:payload.lane||0,speed:payload.speed||0,jump:payload.jump||0,slide:payload.slide||0,finished:!!payload.finished});};
-  channel?.on?.("broadcast",{event:"race3d"},onBroadcast);
+  window.addEventListener("budae:race3d",onBroadcast);
   const getPos=(p)=>{const t=((p.progress/trackLength)%1+1)%1,point=curve.getPointAt(t),tan=curve.getTangentAt(t),side=new THREE.Vector3(-tan.z,0,tan.x).normalize();point.addScaledVector(side,p.lane*1.7);point.y=p.jump;return {point,tan};};
   const clock=new THREE.Clock();
   function animate(){
@@ -124,5 +124,5 @@ export function mount3DRace({container,gameType,players,userId,channel}){
     renderer.render(scene,camera);
   }
   animate();
-  return ()=>{running=false;cancelAnimationFrame(frame);ro.disconnect();window.removeEventListener("keydown",onKey);window.removeEventListener("keyup",offKey);channel?.off?.("broadcast",{event:"race3d"},onBroadcast);renderer.dispose();scene.traverse(o=>{o.geometry?.dispose?.();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});renderer.domElement.remove();playerLabels.remove();hud.remove();controls.remove();keyState.clear();};
+  return ()=>{running=false;cancelAnimationFrame(frame);ro.disconnect();window.removeEventListener("keydown",onKey);window.removeEventListener("keyup",offKey);window.removeEventListener("budae:race3d",onBroadcast);renderer.dispose();scene.traverse(o=>{o.geometry?.dispose?.();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});renderer.domElement.remove();playerLabels.remove();hud.remove();controls.remove();keyState.clear();};
 }
