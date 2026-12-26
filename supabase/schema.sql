@@ -32,7 +32,7 @@ drop policy if exists "players can read members of their rooms" on public.room_p
 create policy "players can read members of their rooms" on public.room_players for select to authenticated using (public.is_room_member(room_id));
 
 create or replace function public.create_room(p_nickname text,p_game_type text,p_max_players int)
-returns public.game_rooms language plpgsql security definer set search_path=public,auth as $function$$
+returns public.game_rooms language plpgsql security definer set search_path=public,auth as $function$
 declare v_room public.game_rooms; v_code text;
 begin
  if auth.uid() is null then raise exception '로그인이 필요해.'; end if;
@@ -49,7 +49,7 @@ begin
 end; $function$;
 
 create or replace function public.join_room(p_code text,p_nickname text)
-returns public.game_rooms language plpgsql security definer set search_path=public,auth as $function$$
+returns public.game_rooms language plpgsql security definer set search_path=public,auth as $function$
 declare v_room public.game_rooms; v_count int;
 begin
  if auth.uid() is null then raise exception '로그인이 필요해.'; end if;
@@ -64,7 +64,7 @@ begin
 end; $function$;
 
 create or replace function public.leave_room(p_room_id uuid)
-returns void language plpgsql security definer set search_path=public,auth as $function$$
+returns void language plpgsql security definer set search_path=public,auth as $function$
 declare v_host uuid;
 begin
  delete from public.room_players where room_id=p_room_id and user_id=auth.uid();
