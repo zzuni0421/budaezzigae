@@ -91,7 +91,18 @@ function gameBody() {
   if(!session) return '<div class="room-member-head"><b>참가자</b><span>'+members.length+'/'+currentRoom.max_players+'</span></div><div class="room-member-list">'+members.map(p=>'<div class="room-player"><span class="player-avatar">'+safe(p.nickname.slice(0,1))+'</span><span>'+safe(p.nickname)+'</span>'+(p.user_id===currentRoom.host_id?'<b class="host-label">방장</b>':'')+'</div>').join('')+'</div><p class="room-wait-note">'+title(currentRoom.game_type)+' 시작 조건: '+minPlayers(currentRoom.game_type)+'명 이상</p>'+(isHost()?actionButton("게임 시작",startGame,members.length<minPlayers(currentRoom.game_type)):'<p class="room-wait-note">방장이 게임을 시작할 때까지 기다려 줘.</p>');
   const s=session.state||{}, id=currentUser, finished=session.phase==="finished";
   let html='<div class="game-panel"><div class="game-status">'+(finished?"게임 종료": "ROUND "+(s.round||1))+'</div>';
-  if(finished){html+='<div class="result-banner"><span>GAME COMPLETE</span><h3>게임 결과</h3><p>'+safe(s.result||"게임이 끝났어.")+'</p></div>';if(currentRoom.game_type==="nunchi")html+='<div class="score-strip">'+members.map(p=>'<span>'+safe(p.nickname)+' <b>'+(s.score?.[p.user_id]||0)+'점</b></span>').join("")+'</div>';}
+  if(finished){
+    html+='<div class="result-banner"><span>GAME COMPLETE</span><h3>게임 결과</h3><p>'+safe(s.result||"게임이 끝났어.")+'</p></div>';
+    if(currentRoom.game_type==="nunchi")html+='<div class="score-strip">'+members.map(p=>'<span>'+safe(p.nickname)+' <b>'+(s.score?.[p.user_id]||0)+'점</b></span>').join("")+'</div>';
+    if(currentRoom.game_type==="kart"){
+      const ranked=[...(s.players||[])].sort((a,b)=>(b.distance||0)-(a.distance||0));
+      html+='<div class="final-rankings"><h4>레이스 최종 순위</h4>'+ranked.map((p,i)=>'<div class="final-rank-row"><b class="rank-number">'+(i+1)+'</b><span>'+safe(p.name)+'</span><strong>'+Math.round(p.distance||0)+'m</strong><small>'+Math.min(3,Math.floor((p.distance||0)/60)+1)+' LAP</small></div>').join("")+'</div>';
+    }
+    if(currentRoom.game_type==="obstacle"){
+      const ranked=[...(s.players||[])].sort((a,b)=>(Number(b.finished)-Number(a.finished))||b.score-a.score||b.stage-a.stage);
+      html+='<div class="final-rankings"><h4>장애물 코스 최종 순위</h4>'+ranked.map((p,i)=>'<div class="final-rank-row"><b class="rank-number">'+(i+1)+'</b><span>'+safe(p.name)+'</span><strong>'+p.score+'점</strong><small>'+(p.finished?"완주":p.eliminated?"탈락":p.stage+"/12")+'</small></div>').join("")+'</div>';
+    }
+  }
   else if(currentRoom.game_type==="mafia"){
     const role=s.roles?.[id], dead=s.dead||[], alive=members.filter(p=>!dead.includes(p.user_id));
     html+='<div class="game-progress"><span>ROUND '+(s.round||1)+'</span><b>'+alive.length+'명 생존</b></div><h3>'+(s.phase==="night"?"밤이 됐어":"마피아 토론")+'</h3><div class="role-card '+(role==="mafia"?"role-mafia":"role-citizen")+'"><span>YOUR SECRET ROLE</span><strong>'+(role==="mafia"?"마피아":"시민")+'</strong><small>'+(role==="mafia"?"들키지 않고 시민을 제거해.":"토론과 투표로 마피아를 찾아내!")+'</small></div>';
