@@ -79,3 +79,8 @@ footer{border-top:1px solid #eee5dc;padding:20px 3.5%;display:flex;align-items:c
 .game-action:active,.game-choice:active,.number-choice:active{transform:scale(.98)}
 .game-choice{border-radius:10px}
 @media(max-width:480px){.clue-entry{grid-template-columns:1fr}.clue-entry .primary-button{width:100%}.role-card,.secret-word-card{padding:16px}.number-choice{min-height:48px}}
+
+.result-banner{margin:12px 0 16px;padding:20px;border:1px solid #f0dfd3;border-radius:15px;background:linear-gradient(135deg,#fff1e8,#fffaf5);text-align:center}
+.result-banner>span{font-size:9px;font-weight:900;letter-spacing:1.7px;color:#cf805e}
+.result-banner h3{margin:8px 0;font-size:23px}
+.result-banner p{margin:0;font-size:14px;font-weight:800;color:#a45d43}
