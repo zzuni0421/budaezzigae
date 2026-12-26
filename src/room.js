@@ -1,3 +1,4 @@
+import { mount3DRace } from "./race3d.js";
 const { supabase, games, showToast } = window.BJ;
 const root = () => document.querySelector("#modal-root");
 let roomChannel = null;
@@ -6,6 +7,7 @@ let currentRoom = null;
 let currentUser = null;
 let members = [];
 let session = null;
+let race3dDispose = null;
 let bombTimer = null;
 let bombResolving = false;
 let bombLastCheck = 0;
@@ -133,29 +135,9 @@ function gameBody() {
       html+=actionButton("투표 결과 공개",()=>resolveLiar(s),!isHost()||voted<members.length);
     }
   } else if(currentRoom.game_type==="kart"){
-    const mine=s.players.find(p=>p.id===id)||{},event=s.trackEvents?.[(s.raceRound-1)%((s.trackEvents||[]).length||1)]||{name:"일반 도로",detail:"안전하게 달려!",type:"straight"};
-    const pct=Math.min(100,Math.round((mine.distance||0)/(s.raceDistance||180)*100));
-    html+='<div class="race-head"><div><span class="race-kicker">GRAND PRIX · 3 LAPS</span><h3>카트 레이싱</h3></div><div class="race-round"><b>'+(s.raceRound||1)+'</b><small>/ '+(s.raceRounds||15)+' TURN</small></div></div>';
-    html+='<div class="track-event"><span class="track-event-tag">CURRENT TRACK</span><strong>'+safe(event.name)+'</strong><p>'+safe(event.detail)+'</p></div>';
-    html+='<div class="kart-hud"><div><small>내 진행</small><b>'+Math.min(3,Math.floor((mine.distance||0)/60)+1)+' / 3 LAP</b></div><div><small>NITRO</small><b>'+("◆".repeat(mine.nitro||0))+("◇".repeat(3-(mine.nitro||0)))+'</b></div><div><small>ENGINE HEAT</small><b>'+("●".repeat(mine.heat||0))+("○".repeat(3-(mine.heat||0)))+'</b></div></div>';
-    html+='<div class="kart-track">'+s.players.map((p,i)=>'<div class="kart-lane"><div class="kart-lane-head"><b>'+safe(p.name)+'</b><span>'+(p.action?"선택 완료":"선택 대기")+'</span></div><div class="kart-lane-road"><div class="kart-distance" style="width:'+Math.min(100,(p.distance||0)/(s.raceDistance||180)*100)+'%"></div><i class="kart-marker" style="left:'+Math.min(98,(p.distance||0)/(s.raceDistance||180)*100)+'%"></i></div><small>'+Math.min(3,Math.floor((p.distance||0)/60)+1)+' LAP · '+Math.round(p.distance||0)+'m</small></div>').join("")+'</div>';
-    if(!finished&&mine.distance<(s.raceDistance||180)){
-      html+='<div class="kart-action-area"><div class="kart-action-title"><b>'+(mine.action?"이번 턴 선택 완료":"이번 턴 운전 전략을 골라!")+'</b><span>'+s.players.filter(p=>p.action).length+'/'+s.players.length+' READY</span></div><div class="kart-actions">';
-      html+='<button class="kart-action-card" data-race-action="가속" '+(mine.action?"disabled":"")+'><strong>가속</strong><b>+12~16m</b><small>속도를 올리고 엔진 열이 쌓여.</small></button>';
-      html+='<button class="kart-action-card" data-race-action="드리프트" '+(mine.action?"disabled":"")+'><strong>드리프트</strong><b>+9~13m · 니트로 +1</b><small>급커브와 미끄러운 길에 유리해.</small></button>';
-      html+='<button class="kart-action-card kart-boost" data-race-action="부스터" '+(mine.action||!(mine.nitro>0)?"disabled":"")+'><strong>부스터</strong><b>+22~28m</b><small>니트로 1칸을 사용해 폭발적인 가속!</small></button></div></div>';
-      if(mine.action)html+='<p class="race-waiting">다른 친구들이 운전 전략을 고르고 있어. 모두 선택하면 다음 턴으로 넘어가!</p>';
-    }else if(!finished)html+='<p class="submitted-note">결승선 통과! 다른 친구들의 레이스가 끝나길 기다리는 중.</p>';
+    html+='<div class="race3d-shell"><div class="race3d-intro"><span>3D GRAND PRIX</span><b>직접 운전해서 3바퀴를 완주해!</b><small>W / ↑ 가속 · A D / ← → 방향 조절 · SPACE 드리프트 · SHIFT 부스터</small></div><div id="race3d-stage" class="race3d-stage" aria-label="3D 카트 레이싱 게임"></div></div>';
   } else if(currentRoom.game_type==="obstacle"){
-    const mine=s.players.find(p=>p.id===id)||{},stage=s.obstacles?.[mine.stage];
-    html+='<div class="obstacle-head"><div><span class="race-kicker">12 STAGE SURVIVAL</span><h3>장애물 레이스</h3></div><div class="race-round"><b>'+Math.min(12,mine.stage||0)+'</b><small>/ 12 STAGE</small></div></div>';
-    html+='<div class="obstacle-hud"><div><small>체력</small><b>'+("♥".repeat(mine.lives||0))+("♡".repeat(3-(mine.lives||0)))+'</b></div><div><small>연속 성공</small><b>'+ (mine.combo||0)+' COMBO</b></div><div><small>점수</small><b>'+(mine.score||0)+'</b></div></div>';
-    html+='<div class="obstacle-course">'+s.players.map(p=>'<div class="obstacle-runner"><div><b>'+safe(p.name)+'</b><small>'+(p.eliminated?"탈락":p.finished?"완주":(p.stage||0)+"/12 구간")+'</small></div><div class="obstacle-progress"><i style="width:'+Math.min(100,(p.stage||0)/12*100)+'%"></i></div><strong>'+(p.score||0)+'점</strong></div>').join("")+'</div>';
-    if(!finished&&!mine.finished&&!mine.eliminated&&stage){
-      html+='<div class="obstacle-challenge"><span class="obstacle-kicker">STAGE '+(mine.stage+1)+' · CHALLENGE</span><h4>'+safe(stage.name)+'</h4><p>'+safe(stage.detail)+'</p><div class="obstacle-options">'+stage.choices.map(choice=>'<button class="obstacle-option" data-obstacle-action="'+safe(choice)+'">'+safe(choice)+'</button>').join("")+'</div></div>';
-      html+='<p class="race-waiting">정답을 고르면 다음 구간으로 이동해. 실수하면 체력이 1 감소해!</p>';
-    }else if(mine.finished)html+='<p class="submitted-note">12개 구간 완주! 다른 친구들을 기다리는 중.</p>';
-    else if(mine.eliminated)html+='<p class="race-waiting">체력을 모두 잃었어. 다른 친구들의 결과를 기다려 줘.</p>';
+    html+='<div class="race3d-shell"><div class="race3d-intro"><span>3D OBSTACLE RUN</span><b>점프와 슬라이딩으로 장애물을 돌파해!</b><small>W / ↑ 이동 · A D / ← → 좌우 이동 · SPACE 점프 · SHIFT 슬라이딩</small></div><div id="race3d-stage" class="race3d-stage" aria-label="3D 장애물 레이스 게임"></div></div>';
   } else if(currentRoom.game_type==="bomb"){
     html+='<div class="game-progress"><span>LAST PLAYER STANDING</span><b>'+Math.max(0,members.length-(s.dead||[]).length)+'명 생존</b></div><h3>폭탄 돌리기</h3><p>'+(s.holder===id?"폭탄을 가지고 있어! 남은 시간 안에 친구에게 넘겨!":safe(members.find(p=>p.user_id===s.holder)?.nickname||"누군가")+"에게 폭탄이 있어.")+'</p><div class="bomb-clock"><span class="bomb-clock-label">폭발까지 남은 시간</span><strong class="bomb-timer">12.0</strong><span class="bomb-clock-unit">초</span></div><p>폭탄을 넘겨도 카운트다운은 초기화되지 않아. 시간이 끝나면 소지자가 탈락해.</p>';
     if(s.holder===id) html+=members.filter(p=>p.user_id!==id&&!s.dead.includes(p.user_id)).map(p=>'<button class="secondary-button game-choice" data-pass="'+p.user_id+'">'+safe(p.nickname)+'에게 전달</button>').join("");
@@ -168,6 +150,7 @@ function gameBody() {
 }
 function renderRoom(){
   if(!root().querySelector("#room-backdrop")) return;
+  if(race3dDispose){race3dDispose();race3dDispose=null;}
   root().querySelector(".room-modal").innerHTML='<button class="modal-close" id="room-close" aria-label="닫기">×</button><span class="modal-kicker">'+(session?"GAME ROOM":"ROOM LOBBY")+'</span><h2>'+ (session?"게임 플레이":"친구들을 기다리는 중")+'</h2><p class="modal-description">'+title(currentRoom.game_type)+' · 초대 코드 '+safe(currentRoom.code)+'</p>'+(!session?'<div class="room-code-card"><span>친구에게 공유할 초대 코드</span><strong>'+safe(currentRoom.code)+'</strong><button class="secondary-button" id="copy-room-code">코드 복사</button></div>':'')+gameBody()+'<button class="secondary-button room-leave" id="leave-room">방 나가기</button>';
   root().querySelector("#room-close").onclick=leaveRoom;
   root().querySelector("#leave-room").onclick=leaveRoom;
@@ -181,6 +164,10 @@ function renderRoom(){
   const clueSubmit=root().querySelector("[data-submit-clue]");
   if(clueSubmit)clueSubmit.onclick=()=>{const input=root().querySelector(".clue-input");submitClue(input?.value||"");};
   root().querySelectorAll(".game-action").forEach(b=>b.onclick=async()=>{if(b.disabled)return;try{const a=b.dataset.action;if(a==="게임 시작")await startGame();else if(a==="밤 종료 및 낮으로")await advanceMafia(session.state);else if(a==="투표 결과 공개")await resolveMafia(session.state);else if(a==="투표 결과")await resolveLiar(session.state);else if(a==="힌트 라운드 완료")await saveState({...session.state,phase:"vote",votes:{}});else if(a==="결과 확인")await resolveNunchi(session.state);else await raceStep(session.state,a);}catch(e){showToast(e.message);}});
+  if(session&&session.phase!=="finished"&&(currentRoom.game_type==="kart"||currentRoom.game_type==="obstacle")){
+    const stage=root().querySelector("#race3d-stage");
+    if(stage)race3dDispose=mount3DRace({container:stage,gameType:currentRoom.game_type,players:session.state?.players||[],userId:currentUser,channel:sessionChannel});
+  }
 }
 async function submitMafiaTarget(target){const s=session.state;if(s.phase!=="night"||s.roles?.[currentUser]!=="mafia"||(s.dead||[]).includes(currentUser))return showToast("마피아만 밤에 대상을 고를 수 있어.");if(s.roles?.[target]==="mafia"||(s.dead||[]).includes(target))return showToast("선택할 수 없는 대상이야.");try{await saveState({...s,target,log:[...(s.log||[]),"마피아가 대상을 지목했어."]});}catch(e){showToast(e.message);}}
 async function advanceMafia(s){if(!isHost())return;if(!s.target)return showToast("마피아가 대상을 먼저 골라야 해.");if((s.dead||[]).includes(s.target))return showToast("이미 탈락한 플레이어야.");const dead=[...(s.dead||[]),s.target];const remaining=members.filter(p=>!dead.includes(p.user_id));const mafia=remaining.filter(p=>s.roles[p.user_id]==="mafia").length;const citizens=remaining.length-mafia;const end=mafia===0||mafia>=citizens;const next={...s,dead,phase:"vote",target:null,votes:{},log:[...(s.log||[]),members.find(p=>p.user_id===s.target)?.nickname+" 밤에 탈락했어."]};if(end){await finish({...next,result:mafia===0?"시민 팀 승리!":"마피아 팀 승리!"});return;}await saveState(next);}
