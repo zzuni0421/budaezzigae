@@ -6,6 +6,8 @@ let currentRoom = null;
 let currentUser = null;
 let members = [];
 let session = null;
+let bombTimer = null;
+let bombResolving = false;
 const safe = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const title = id => games.find(g => g.id === id)?.name || "미니게임";
 const words = ["사과","피자","수영장","도서관","고양이","비행기","아이스크림","축구","놀이공원","라면"];
@@ -40,8 +42,9 @@ function baseState(game) {
   }
   return state;
 }
-async function saveState(state, phase=state.phase||"playing") {
-  const {data,error}=await supabase.rpc("update_game_session",{p_room_id:currentRoom.id,p_phase:phase,p_state:state});
+async function saveState(state, phase) {
+  const dbPhase = phase || (state.phase === "finished" ? "finished" : "playing");
+  const {data,error}=await supabase.rpc("update_game_session",{p_room_id:currentRoom.id,p_phase:dbPhase,p_state:state});
   if(error) throw error;
   session=data;renderRoom();
 }
@@ -83,7 +86,7 @@ function gameBody() {
     html+='<div class="race-list">'+s.players.map(p=>'<div class="race-row"><span>'+safe(p.name)+'</span><div class="race-track"><i style="width:'+Math.min(100,p.progress)+'%"></i></div><b>'+p.progress+'%</b></div>').join("")+'</div>';
     html+=actionButton(kart?"가속하기":"장애물 돌파",()=>raceStep(s),finished||s.players.find(p=>p.id===id)?.progress>=100);
   } else if(currentRoom.game_type==="bomb"){
-    html+='<h3>폭탄 돌리기</h3><p>'+(s.holder===id?"폭탄을 가지고 있어! 다른 친구에게 넘겨!":safe(members.find(p=>p.user_id===s.holder)?.nickname||"누군가")+"에게 폭탄이 있어.")+'</p><p>폭탄은 12초마다 터져. 살아남아!</p>';
+    html+='<h3>폭탄 돌리기</h3><p>'+(s.holder===id?"폭탄을 가지고 있어! 시간이 끝나기 전에 넘겨!":safe(members.find(p=>p.user_id===s.holder)?.nickname||"누군가")+"에게 폭탄이 있어.")+'</p><div class="bomb-clock"><span class="bomb-clock-label">폭발까지 남은 시간</span><strong class="bomb-timer">12.0</strong><span class="bomb-clock-unit">초</span></div><p>시간이 끝나면 폭탄을 가진 사람이 탈락해.</p>';
     if(s.holder===id) html+=members.filter(p=>p.user_id!==id&&!s.dead.includes(p.user_id)).map(p=>'<button class="secondary-button game-choice" data-pass="'+p.user_id+'">'+safe(p.nickname)+'에게 전달</button>').join("");
   } else if(currentRoom.game_type==="nunchi"){
     html+='<h3>눈치 게임</h3><p>1~9 중 아직 아무도 고르지 않은 숫자를 선택해.</p><div class="number-grid">'+Array.from({length:9},(_,i)=>i+1).map(n=>'<button class="secondary-button number-choice" data-number="'+n+'" '+(Object.values(s.choices||{}).includes(n)?"disabled":"")+'>'+n+'</button>').join("")+'</div><p>선택한 사람: '+Object.keys(s.choices||{}).length+'/'+members.length+'</p>';
@@ -110,11 +113,16 @@ async function submitVote(target){const s=session.state;const votes={...s.votes,
 async function resolveMafia(s){const tally={};Object.values(s.votes).forEach(id=>tally[id]=(tally[id]||0)+1);const out=Object.entries(tally).sort((a,b)=>b[1]-a[1])[0]?.[0];if(!out)return;const dead=[...(s.dead||[]),out];const alive=members.filter(p=>!dead.includes(p.user_id));const m=alive.filter(p=>s.roles[p.user_id]==="mafia").length;const c=alive.length-m;const end=m===0||m>=c;const next={...s,dead,phase:"night",votes:{},round:s.round+1,log:[...s.log,members.find(p=>p.user_id===out)?.nickname+" 투표 탈락"]};await finish({...next,result:m===0?"시민 팀 승리!":"마피아 팀 승리!"},end);if(!end)await saveState(next);}
 async function resolveLiar(s){const votes={};Object.values(s.votes).forEach(id=>votes[id]=(votes[id]||0)+1);const out=Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]?.[0];await finish({...s,result:out===s.liar?"라이어를 찾았어! 시민 승리":"라이어가 살아남았어! 라이어 승리",log:[...s.log,"정답: "+s.word]});}
 async function raceStep(s){const players=s.players.map(p=>p.id===currentUser?{...p,progress:Math.min(100,p.progress+(currentRoom.game_type==="kart"?Math.ceil(Math.random()*9+7):Math.ceil(Math.random()*12+5)))}:p);const winner=players.find(p=>p.progress>=100);await saveState({...s,players,log:winner?[...s.log,winner.name+" 결승선 통과!"]:s.log},winner?"finished":"playing");if(winner)await finish({...s,players,result:winner.name+" 승리!"});}
-async function passBomb(to){const s=session.state;const next={...s,holder:to,deadline:Date.now()+12000,log:[...s.log,members.find(p=>p.user_id===currentUser)?.nickname+"가 폭탄을 넘겼어."]};await saveState(next);}
-async function chooseNumber(n){const s=session.state;if(Object.values(s.choices||{}).includes(n))return;const choices={...s.choices,[currentUser]:n};if(Object.keys(choices).length===members.length){const counts={};Object.values(choices).forEach(v=>counts[v]=(counts[v]||0)+1);const winners=Object.entries(choices).filter(([uid,v])=>counts[v]===1).map(([uid])=>members.find(p=>p.user_id===uid)?.nickname);await finish({...s,choices,result:winners.length?winners.join(", ")+" 승리!":"모두 숫자가 겹쳤어. 무승부!"});}else await saveState({...s,choices});}
+async function explodeBomb(){const s=session?.state;if(!s||s.deadline>Date.now()||!s.holder)return;const dead=[...(s.dead||[]),s.holder];const alive=members.filter(p=>!dead.includes(p.user_id));const log=[...(s.log||[]),members.find(p=>p.user_id===s.holder)?.nickname+"에게 폭탄이 터졌어!"];
+  if(alive.length<=1){await finish({...s,dead,log,result:(alive[0]?.nickname||"생존자 없음")+" 최종 생존!"});return;}
+  const holder=alive[Math.floor(Math.random()*alive.length)].user_id;
+  await saveState({...s,dead,holder,deadline:Date.now()+12000,log});
+}
+async function passBomb(to){const s=session.state;if(s.holder!==currentUser||s.dead?.includes(to))return;const next={...s,holder:to,deadline:Date.now()+12000,log:[...s.log,members.find(p=>p.user_id===currentUser)?.nickname+"가 폭탄을 넘겼어."]};await saveState(next);}
+async function chooseNumber(n){const s=session.state;if(s.phase!=="choose"||s.choices?.[currentUser]||Object.values(s.choices||{}).includes(n))return;const choices={...s.choices,[currentUser]:n};if(Object.keys(choices).length===members.length){const counts={};Object.values(choices).forEach(v=>counts[v]=(counts[v]||0)+1);const winners=Object.entries(choices).filter(([uid,v])=>counts[v]===1).map(([uid])=>members.find(p=>p.user_id===uid)?.nickname);await finish({...s,choices,result:winners.length?winners.join(", ")+" 승리!":"모두 숫자가 겹쳤어. 무승부!"});}else await saveState({...s,choices});}
 async function resolveNunchi(s){const counts={};Object.values(s.choices).forEach(v=>counts[v]=(counts[v]||0)+1);const winners=Object.entries(s.choices).filter(([uid,v])=>counts[v]===1).map(([uid])=>members.find(p=>p.user_id===uid)?.nickname);await finish({...s,result:winners.length?winners.join(", ")+" 승리!":"무승부!"});}
 async function finish(s,ended=true){await saveState({...s,phase:ended?"finished":s.phase},ended?"finished":"playing");}
-async function leaveRoom(){try{await supabase.rpc("leave_room",{p_room_id:currentRoom.id});}catch(e){showToast(e.message);}if(roomChannel)await supabase.removeChannel(roomChannel);if(sessionChannel)await supabase.removeChannel(sessionChannel);roomChannel=sessionChannel=null;currentRoom=null;session=null;root().innerHTML="";}
+async function leaveRoom(){if(bombTimer){clearInterval(bombTimer);bombTimer=null;}try{await supabase.rpc("leave_room",{p_room_id:currentRoom.id});}catch(e){showToast(e.message);}if(roomChannel)await supabase.removeChannel(roomChannel);if(sessionChannel)await supabase.removeChannel(sessionChannel);roomChannel=sessionChannel=null;currentRoom=null;session=null;root().innerHTML="";}
 async function showRoom(room){
   currentRoom=room;
   const auth=await supabase.auth.getUser();currentUser=auth.data.user?.id;
@@ -125,6 +133,18 @@ async function showRoom(room){
   roomChannel=supabase.channel("room-members-"+room.id).on("postgres_changes",{event:"*",schema:"public",table:"room_players",filter:"room_id=eq."+room.id},async()=>{try{await loadMembers();if(!session)renderRoom();}catch(e){showToast(e.message);}}).subscribe();
   sessionChannel=supabase.channel("game-session-"+room.id).on("postgres_changes",{event:"*",schema:"public",table:"game_sessions",filter:"room_id=eq."+room.id},async()=>{try{await loadSession();renderRoom();}catch(e){showToast(e.message);}}).subscribe();
   root().querySelector("#room-backdrop").onclick=e=>{if(e.target.id==="room-backdrop")leaveRoom();};
+  if(bombTimer)clearInterval(bombTimer);
+  bombTimer=setInterval(async()=>{
+    if(!currentRoom||currentRoom.game_type!=="bomb"||!session||session.phase==="finished")return;
+    const timer=root().querySelector(".bomb-timer");
+    const remaining=Math.max(0,((session.state?.deadline||Date.now())-Date.now())/1000);
+    if(timer)timer.textContent=remaining.toFixed(1);
+    if(remaining<=0&&isHost()&&!bombResolving){
+      bombResolving=true;
+      try{await explodeBomb();}catch(e){showToast(e.message||"폭탄 처리에 실패했어.");}
+      finally{bombResolving=false;}
+    }
+  },200);
 }
 window.BJRoom={
  async create({nickname,gameType,maxPlayers}){const {data,error}=await supabase.rpc("create_room",{p_nickname:nickname,p_game_type:gameType,p_max_players:maxPlayers});if(error)throw error;await showRoom(data);},
