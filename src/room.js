@@ -145,7 +145,6 @@ function gameBody() {
       html+='<p class="race-waiting">정답을 고르면 다음 구간으로 이동해. 실수하면 체력이 1 감소해!</p>';
     }else if(mine.finished)html+='<p class="submitted-note">12개 구간 완주! 다른 친구들을 기다리는 중.</p>';
     else if(mine.eliminated)html+='<p class="race-waiting">체력을 모두 잃었어. 다른 친구들의 결과를 기다려 줘.</p>';
-  }
   } else if(currentRoom.game_type==="bomb"){
     html+='<div class="game-progress"><span>LAST PLAYER STANDING</span><b>'+Math.max(0,members.length-(s.dead||[]).length)+'명 생존</b></div><h3>폭탄 돌리기</h3><p>'+(s.holder===id?"폭탄을 가지고 있어! 남은 시간 안에 친구에게 넘겨!":safe(members.find(p=>p.user_id===s.holder)?.nickname||"누군가")+"에게 폭탄이 있어.")+'</p><div class="bomb-clock"><span class="bomb-clock-label">폭발까지 남은 시간</span><strong class="bomb-timer">12.0</strong><span class="bomb-clock-unit">초</span></div><p>폭탄을 넘겨도 카운트다운은 초기화되지 않아. 시간이 끝나면 소지자가 탈락해.</p>';
     if(s.holder===id) html+=members.filter(p=>p.user_id!==id&&!s.dead.includes(p.user_id)).map(p=>'<button class="secondary-button game-choice" data-pass="'+p.user_id+'">'+safe(p.nickname)+'에게 전달</button>').join("");
