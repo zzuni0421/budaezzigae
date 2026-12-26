@@ -45,7 +45,7 @@ export function mount3DRace({container,gameType,players,userId,channel}){
   }else{
     for(let i=0;i<14;i++){curvePoints.push(new THREE.Vector3((i%2?1:-1)*((i%4===1||i%4===2)?3.2:0),0,-i*8));}
   }
-  const curve=new THREE.CatmullRomCurve3(curvePoints,true,"catmullrom",.18);
+  const curve=new THREE.CatmullRomCurve3(curvePoints,isKart,"catmullrom",.18);
   const trackLength=curve.getLength();
   const ribbon=(width,color,y=.01)=>{const verts=[],idx=[];const seg=240;for(let i=0;i<=seg;i++){const t=i/seg,p=curve.getPointAt(t),tan=curve.getTangentAt(t),side=new THREE.Vector3(-tan.z,0,tan.x).normalize();for(const sign of [-1,1]){const q=p.clone().addScaledVector(side,sign*width/2);verts.push(q.x,y,q.z);}if(i<seg){const n=i*2;idx.push(n,n+1,n+2,n+1,n+3,n+2);}}const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.94}));mesh.receiveShadow=true;world.add(mesh);return mesh;};
   if(isKart){
@@ -71,7 +71,7 @@ export function mount3DRace({container,gameType,players,userId,channel}){
   const hud=document.createElement("div");hud.className="race3d-hud";hud.innerHTML=isKart?'<span class="race3d-tag">GRAND PRIX</span><b data-main>0 / 3 LAPS</b><small>W 가속 · A/D 방향 · SPACE 드리프트 · SHIFT 부스터</small>':'<span class="race3d-tag">OBSTACLE RUN</span><b data-main>STAGE 1 / 12</b><small>W 이동 · A/D 좌우 · SPACE 점프 · SHIFT 슬라이드</small>';container.appendChild(hud);
   const controls=document.createElement("div");controls.className="race3d-touch";controls.innerHTML='<button data-key="ArrowLeft">◀</button><button data-key="Space" class="touch-jump">JUMP</button><button data-key="ArrowRight">▶</button><button data-key="ArrowUp" class="touch-go">GO</button>';container.appendChild(controls);
   const local=byId.get(userId);let running=true,frame=0,lastSend=0,lastBroadcast=0,sendTick=0,localMessage="";
-  const onKey=e=>{const k=e.code==="Space"?"Space":e.code==="ShiftLeft"||e.code==="ShiftRight"?"Shift":e.key.toLowerCase();if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space","Shift","w","a","s","d"].includes(k)){keyState.add(k);if(k==="Space")e.preventDefault();}};
+  const onKey=e=>{const k=e.code==="Space"?"Space":e.code==="ShiftLeft"||e.code==="ShiftRight"?"Shift":e.key.startsWith("Arrow")?e.key:e.key.toLowerCase();if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space","Shift","w","a","s","d"].includes(k)){keyState.add(k);if(k==="Space")e.preventDefault();}};
   const offKey=e=>{const k=e.code==="Space"?"Space":e.code==="ShiftLeft"||e.code==="ShiftRight"?"Shift":e.key.toLowerCase();keyState.delete(k);};
   window.addEventListener("keydown",onKey);window.addEventListener("keyup",offKey);
   controls.querySelectorAll("button").forEach(b=>{const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();keyState.add(k);b.setPointerCapture?.(e.pointerId);});["pointerup","pointercancel","lostpointercapture"].forEach(ev=>b.addEventListener(ev,()=>keyState.delete(k)));});
