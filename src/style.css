@@ -148,3 +148,12 @@ footer{border-top:1px solid #eee5dc;padding:20px 3.5%;display:flex;align-items:c
 .obstacle-option{min-height:46px;padding:8px 6px;border:1px solid #e7d8bd;border-radius:10px;background:#fff;color:#715c42;font-size:12px;font-weight:900;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
 .obstacle-option:hover{transform:translateY(-2px);border-color:#c6a16a;background:#fff4d9}
 @media(max-width:480px){.kart-actions{gap:5px}.kart-action-card{min-height:120px;padding:10px 7px}.kart-action-card strong{font-size:12px}.kart-action-card b{font-size:9px}.kart-action-card small{font-size:8px}.obstacle-runner{grid-template-columns:72px 1fr 38px}.obstacle-options{gap:5px}.obstacle-option{font-size:10px}.kart-hud,.obstacle-hud{gap:5px}.kart-hud>div,.obstacle-hud>div{padding:9px 5px}}
+
+
+.final-rankings{margin:15px 0;padding:13px;border:1px solid #eee4da;border-radius:13px;background:#fff}
+.final-rankings h4{margin:0 0 9px;font-size:12px;color:#6a5b4d}
+.final-rank-row{display:grid;grid-template-columns:25px minmax(0,1fr) auto auto;gap:9px;align-items:center;padding:9px 2px;border-top:1px solid #f1ebe5}
+.rank-number{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#f7eee5;color:#a56c4d;font-size:10px}
+.final-rank-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:800;color:#62574d}
+.final-rank-row>strong{font-size:11px;color:#d27655}
+.final-rank-row>small{font-size:9px;color:#9d9185;text-align:right}
