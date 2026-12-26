@@ -1,41 +1,132 @@
 const { supabase, games, showToast } = window.BJ;
-const root = () => document.querySelector('#modal-root');
-let activeChannel = null;
-const safe = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const gameTitle = id => games.find(game => game.id === id)?.name || '미니게임';
-async function showRoom(room) {
-  if (activeChannel) await supabase.removeChannel(activeChannel);
-  const result = await supabase.from('room_players').select('user_id,nickname,created_at').eq('room_id',room.id).order('created_at');
-  if (result.error) throw result.error;
-  const draw = list => list.map(member => '<div class="room-player"><span class="player-avatar">' + safe(member.nickname.slice(0,1)) + '</span><span>' + safe(member.nickname) + '</span>' + (member.user_id === room.host_id ? '<b class="host-label">방장</b>' : '') + '</div>').join('');
-  root().innerHTML = '<div class="modal-backdrop" id="room-backdrop"><section class="modal room-modal" role="dialog" aria-modal="true" aria-labelledby="room-title"><button class="modal-close" id="room-close" aria-label="닫기">×</button><span class="modal-kicker">ROOM CREATED</span><h2 id="room-title">친구들을 기다리는 중</h2><p class="modal-description">' + gameTitle(room.game_type) + ' · 최대 ' + room.max_players + '명</p><div class="room-code-card"><span>친구에게 공유할 초대 코드</span><strong id="room-code">' + room.code + '</strong><button class="secondary-button" id="copy-room-code">코드 복사</button></div><div class="room-member-head"><b>참가자</b><span id="room-member-count">' + result.data.length + '/' + room.max_players + '</span></div><div class="room-member-list" id="room-member-list">' + draw(result.data) + '</div><p class="room-wait-note">친구가 초대 코드로 들어오면 여기에 표시돼.</p><button class="secondary-button room-leave" id="leave-room">방 나가기</button></section></div>';
-  const close = async () => {
-    const { error } = await supabase.rpc('leave_room',{p_room_id:room.id});
-    if (error) showToast(error.message);
-    if (activeChannel) await supabase.removeChannel(activeChannel);
-    activeChannel = null; root().innerHTML = '';
-  };
-  document.querySelector('#room-close').onclick = close;
-  document.querySelector('#room-backdrop').onclick = event => { if (event.target.id === 'room-backdrop') close(); };
-  document.querySelector('#leave-room').onclick = close;
-  document.querySelector('#copy-room-code').onclick = async () => { try { await navigator.clipboard.writeText(room.code); showToast('초대 코드를 복사했어.'); } catch { showToast('복사에 실패했어. 코드를 직접 선택해 줘.'); } };
-  activeChannel = supabase.channel('room-members-' + room.id).on('postgres_changes',{event:'*',schema:'public',table:'room_players',filter:'room_id=eq.'+room.id},async()=>{
-    const latest = await supabase.from('room_players').select('user_id,nickname,created_at').eq('room_id',room.id).order('created_at');
-    if (latest.error) return;
-    const list = document.querySelector('#room-member-list');
-    if (list) { list.innerHTML = draw(latest.data); document.querySelector('#room-member-count').textContent = latest.data.length + '/' + room.max_players; }
-  }).subscribe();
+const root = () => document.querySelector("#modal-root");
+let roomChannel = null;
+let sessionChannel = null;
+let currentRoom = null;
+let currentUser = null;
+let members = [];
+let session = null;
+const safe = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const title = id => games.find(g => g.id === id)?.name || "미니게임";
+const words = ["사과","피자","수영장","도서관","고양이","비행기","아이스크림","축구","놀이공원","라면"];
+const shuffle = a => [...a].sort(() => Math.random() - .5);
+const me = () => members.find(p => p.user_id === currentUser);
+const isHost = () => currentRoom?.host_id === currentUser;
+
+async function loadMembers() {
+  const {data,error}=await supabase.from("room_players").select("user_id,nickname,created_at").eq("room_id",currentRoom.id).order("created_at");
+  if(error) throw error;
+  members=data||[];
 }
-window.BJRoom = {
-  async create({nickname,gameType,maxPlayers}) {
-    const {data,error} = await supabase.rpc('create_room',{p_nickname:nickname,p_game_type:gameType,p_max_players:maxPlayers});
-    if (error) throw error;
-    await showRoom(data);
-  },
-  async join({nickname,code}) {
-    if (!/^[A-Z0-9]{6}$/.test(code)) throw new Error('초대 코드는 영문 또는 숫자 6자리야.');
-    const {data,error} = await supabase.rpc('join_room',{p_code:code,p_nickname:nickname});
-    if (error) throw error;
-    await showRoom(data);
+async function loadSession() {
+  const {data,error}=await supabase.from("game_sessions").select("*").eq("room_id",currentRoom.id).maybeSingle();
+  if(error) throw error;
+  session=data;
+}
+function baseState(game) {
+  const ids=members.map(p=>p.user_id);
+  const players=members.map(p=>({id:p.user_id,name:p.nickname,score:0,progress:0}));
+  const state={players,round:1,log:["게임이 시작됐어."],used:[],votes:{},phase:"playing",turn:0};
+  if(game==="mafia"){
+    const order=shuffle(ids), mafiaCount=ids.length>=6?2:1;
+    state.roles=Object.fromEntries(ids.map(id=>[id,order.indexOf(id)<mafiaCount?"mafia":"citizen"]));
+    state.phase="night";state.target=null;state.votes={};
+  } else if(game==="liar"){
+    state.word=words[Math.floor(Math.random()*words.length)];state.liar=shuffle(ids)[0];state.phase="clue";state.votes={};
+  } else if(game==="bomb"){
+    state.holder=ids[Math.floor(Math.random()*ids.length)];state.dead=[];state.deadline=Date.now()+12000;
+  } else if(game==="nunchi"){
+    state.phase="choose";state.choices={};state.turn=0;
   }
+  return state;
+}
+async function saveState(state, phase=state.phase||"playing") {
+  const {data,error}=await supabase.rpc("update_game_session",{p_room_id:currentRoom.id,p_phase:phase,p_state:state});
+  if(error) throw error;
+  session=data;renderRoom();
+}
+async function startGame() {
+  if(members.length<2) return showToast("2명 이상 모이면 시작할 수 있어.");
+  const {data,error}=await supabase.rpc("start_game",{p_room_id:currentRoom.id});
+  if(error) throw error;
+  const state=baseState(currentRoom.game_type);
+  const saved=await supabase.rpc("update_game_session",{p_room_id:currentRoom.id,p_phase:"playing",p_state:state});
+  if(saved.error) throw saved.error;
+  session=saved.data;renderRoom();
+}
+function actionButton(label,fn,disabled=false){return '<button class="primary-button game-action" data-action="'+safe(label)+'" '+(disabled?"disabled":"")+'>'+label+'</button>';}
+function gameBody() {
+  if(!session) return '<div class="room-member-head"><b>참가자</b><span>'+members.length+'/'+currentRoom.max_players+'</span></div><div class="room-member-list">'+members.map(p=>'<div class="room-player"><span class="player-avatar">'+safe(p.nickname.slice(0,1))+'</span><span>'+safe(p.nickname)+'</span>'+(p.user_id===currentRoom.host_id?'<b class="host-label">방장</b>':'')+'</div>').join('')+'</div><p class="room-wait-note">2명 이상이면 방장이 게임을 시작할 수 있어.</p>'+(isHost()?actionButton("게임 시작",startGame,members.length<2):'<p class="room-wait-note">방장이 게임을 시작할 때까지 기다려 줘.</p>');
+  const s=session.state||{}, id=currentUser, finished=session.phase==="finished";
+  let html='<div class="game-panel"><div class="game-status">'+(finished?"게임 종료": "ROUND "+(s.round||1))+'</div>';
+  if(finished) html+='<h3>게임 결과</h3><p>'+safe(s.result||"게임이 끝났어.")+'</p>';
+  else if(currentRoom.game_type==="mafia"){
+    const role=s.roles?.[id];
+    html+='<h3>'+(s.phase==="night"?"밤이 됐어":"토론 및 투표")+'</h3><p>내 역할: <b>'+ (role==="mafia"?"마피아":"시민")+'</b></p>';
+    if(s.phase==="night"){
+      html+='<p>마피아는 제거할 대상을 선택해. 시민은 밤이 끝날 때까지 기다려.</p>';
+      if(role==="mafia") html+=members.filter(p=>p.user_id!==id).map(p=>'<button class="secondary-button game-choice" data-target="'+p.user_id+'">'+safe(p.nickname)+' 선택</button>').join("");
+      html+=actionButton("밤 종료 및 낮으로",()=>advanceMafia(s),!isHost());
+    } else {
+      html+='<p>마피아를 찾아 투표해. 현재 투표 '+Object.keys(s.votes||{}).length+'/'+members.length+'</p>';
+      html+=members.filter(p=>p.user_id!==id).map(p=>'<button class="secondary-button game-choice" data-vote="'+p.user_id+'">'+safe(p.nickname)+' 투표</button>').join("");
+      html+=actionButton("투표 결과 공개",()=>resolveMafia(s),!isHost()||Object.keys(s.votes||{}).length<members.length);
+    }
+  } else if(currentRoom.game_type==="liar"){
+    html+='<h3>'+(s.phase==="clue"?"제시어 확인":"라이어 투표")+'</h3>';
+    html+='<p>'+(s.liar===id?"너는 라이어야. 들키지 않게 힌트를 말해!":"제시어: "+safe(s.word))+'</p>';
+    html+='<p>모두 한 번씩 힌트를 말한 뒤 방장이 투표 단계로 넘겨.</p>';
+    html+=s.phase==="clue"?actionButton("힌트 라운드 완료",()=>saveState({...s,phase:"vote",votes:{}}),!isHost()):members.filter(p=>p.user_id!==id).map(p=>'<button class="secondary-button game-choice" data-vote="'+p.user_id+'">'+safe(p.nickname)+' 라이어로 지목</button>').join("")+actionButton("투표 결과",()=>resolveLiar(s),!isHost()||Object.keys(s.votes||{}).length<members.length);
+  } else if(currentRoom.game_type==="kart"||currentRoom.game_type==="obstacle"){
+    const kart=currentRoom.game_type==="kart";
+    html+='<h3>'+(kart?"카트 레이싱":"장애물 레이스")+'</h3><p>버튼을 눌러 전진해. 먼저 100m에 도착하면 승리!</p>';
+    html+='<div class="race-list">'+s.players.map(p=>'<div class="race-row"><span>'+safe(p.name)+'</span><div class="race-track"><i style="width:'+Math.min(100,p.progress)+'%"></i></div><b>'+p.progress+'%</b></div>').join("")+'</div>';
+    html+=actionButton(kart?"가속하기":"장애물 돌파",()=>raceStep(s),finished||s.players.find(p=>p.id===id)?.progress>=100);
+  } else if(currentRoom.game_type==="bomb"){
+    html+='<h3>폭탄 돌리기</h3><p>'+(s.holder===id?"폭탄을 가지고 있어! 다른 친구에게 넘겨!":safe(members.find(p=>p.user_id===s.holder)?.nickname||"누군가")+"에게 폭탄이 있어.")+'</p><p>폭탄은 12초마다 터져. 살아남아!</p>';
+    if(s.holder===id) html+=members.filter(p=>p.user_id!==id&&!s.dead.includes(p.user_id)).map(p=>'<button class="secondary-button game-choice" data-pass="'+p.user_id+'">'+safe(p.nickname)+'에게 전달</button>').join("");
+  } else if(currentRoom.game_type==="nunchi"){
+    html+='<h3>눈치 게임</h3><p>1~9 중 아직 아무도 고르지 않은 숫자를 선택해.</p><div class="number-grid">'+Array.from({length:9},(_,i)=>i+1).map(n=>'<button class="secondary-button number-choice" data-number="'+n+'" '+(Object.values(s.choices||{}).includes(n)?"disabled":"")+'>'+n+'</button>').join("")+'</div><p>선택한 사람: '+Object.keys(s.choices||{}).length+'/'+members.length+'</p>';
+    if(Object.keys(s.choices||{}).length===members.length) html+=actionButton("결과 확인",()=>resolveNunchi(s),!isHost());
+  }
+  html+='<div class="game-log">'+(s.log||[]).slice(-4).map(x=>'<p>'+safe(x)+'</p>').join("")+'</div></div>';
+  return html;
+}
+function renderRoom(){
+  if(!root().querySelector("#room-backdrop")) return;
+  root().querySelector(".room-modal").innerHTML='<button class="modal-close" id="room-close" aria-label="닫기">×</button><span class="modal-kicker">'+(session?"GAME ROOM":"ROOM LOBBY")+'</span><h2>'+ (session?"게임 플레이":"친구들을 기다리는 중")+'</h2><p class="modal-description">'+title(currentRoom.game_type)+' · 초대 코드 '+safe(currentRoom.code)+'</p>'+(!session?'<div class="room-code-card"><span>친구에게 공유할 초대 코드</span><strong>'+safe(currentRoom.code)+'</strong><button class="secondary-button" id="copy-room-code">코드 복사</button></div>':'')+gameBody()+'<button class="secondary-button room-leave" id="leave-room">방 나가기</button>';
+  root().querySelector("#room-close").onclick=leaveRoom;
+  root().querySelector("#leave-room").onclick=leaveRoom;
+  const copy=root().querySelector("#copy-room-code");if(copy)copy.onclick=async()=>{try{await navigator.clipboard.writeText(currentRoom.code);showToast("초대 코드를 복사했어.");}catch{showToast("초대 코드: "+currentRoom.code);}};
+  root().querySelectorAll("[data-target]").forEach(b=>b.onclick=()=>submitMafiaTarget(b.dataset.target));
+  root().querySelectorAll("[data-vote]").forEach(b=>b.onclick=()=>submitVote(b.dataset.vote));
+  root().querySelectorAll("[data-pass]").forEach(b=>b.onclick=()=>passBomb(b.dataset.pass));
+  root().querySelectorAll("[data-number]").forEach(b=>b.onclick=()=>chooseNumber(Number(b.dataset.number)));
+  root().querySelectorAll(".game-action").forEach(b=>b.onclick=async()=>{try{await b.disabled?null:b.dataset.action==="게임 시작"?startGame():b.dataset.action==="밤 종료 및 낮으로"?advanceMafia(session.state):b.dataset.action==="투표 결과 공개"?resolveMafia(session.state):b.dataset.action==="투표 결과"?resolveLiar(session.state):b.dataset.action==="힌트 라운드 완료"?saveState({...session.state,phase:"vote",votes:{}}):b.dataset.action==="결과 확인"?resolveNunchi(session.state):raceStep(session.state);}catch(e){showToast(e.message);}});
+}
+async function submitMafiaTarget(target){const s=session.state;try{await saveState({...s,target,log:[...s.log,"마피아가 대상을 골랐어."]});}catch(e){showToast(e.message);}}
+async function advanceMafia(s){if(!s.target)return showToast("마피아가 대상을 먼저 골라야 해.");const alive=members.filter(p=>!s.dead?.includes(p.user_id));const dead=[...(s.dead||[]),s.target];const remaining=alive.filter(p=>p.user_id!==s.target);const mafia=remaining.filter(p=>s.roles[p.user_id]==="mafia").length;const citizens=remaining.length-mafia;const end=mafia===0||mafia>=citizens;await saveState({...s,dead,phase:"vote",target:null,votes:{},log:[...s.log,members.find(p=>p.user_id===s.target)?.nickname+" 탈락"]},end?"finished":"playing");if(end)await finish({...s,dead,result:mafia===0?"시민 팀 승리!":"마피아 팀 승리!"});}
+async function submitVote(target){const s=session.state;const votes={...s.votes,[currentUser]:target};await saveState({...s,votes});}
+async function resolveMafia(s){const tally={};Object.values(s.votes).forEach(id=>tally[id]=(tally[id]||0)+1);const out=Object.entries(tally).sort((a,b)=>b[1]-a[1])[0]?.[0];if(!out)return;const dead=[...(s.dead||[]),out];const alive=members.filter(p=>!dead.includes(p.user_id));const m=alive.filter(p=>s.roles[p.user_id]==="mafia").length;const c=alive.length-m;const end=m===0||m>=c;const next={...s,dead,phase:"night",votes:{},round:s.round+1,log:[...s.log,members.find(p=>p.user_id===out)?.nickname+" 투표 탈락"]};await finish({...next,result:m===0?"시민 팀 승리!":"마피아 팀 승리!"},end);if(!end)await saveState(next);}
+async function resolveLiar(s){const votes={};Object.values(s.votes).forEach(id=>votes[id]=(votes[id]||0)+1);const out=Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]?.[0];await finish({...s,result:out===s.liar?"라이어를 찾았어! 시민 승리":"라이어가 살아남았어! 라이어 승리",log:[...s.log,"정답: "+s.word]});}
+async function raceStep(s){const players=s.players.map(p=>p.id===currentUser?{...p,progress:Math.min(100,p.progress+(currentRoom.game_type==="kart"?Math.ceil(Math.random()*9+7):Math.ceil(Math.random()*12+5)))}:p);const winner=players.find(p=>p.progress>=100);await saveState({...s,players,log:winner?[...s.log,winner.name+" 결승선 통과!"]:s.log},winner?"finished":"playing");if(winner)await finish({...s,players,result:winner.name+" 승리!"});}
+async function passBomb(to){const s=session.state;const next={...s,holder:to,deadline:Date.now()+12000,log:[...s.log,members.find(p=>p.user_id===currentUser)?.nickname+"가 폭탄을 넘겼어."]};await saveState(next);}
+async function chooseNumber(n){const s=session.state;if(Object.values(s.choices||{}).includes(n))return;const choices={...s.choices,[currentUser]:n};if(Object.keys(choices).length===members.length){const counts={};Object.values(choices).forEach(v=>counts[v]=(counts[v]||0)+1);const winners=Object.entries(choices).filter(([uid,v])=>counts[v]===1).map(([uid])=>members.find(p=>p.user_id===uid)?.nickname);await finish({...s,choices,result:winners.length?winners.join(", ")+" 승리!":"모두 숫자가 겹쳤어. 무승부!"});}else await saveState({...s,choices});}
+async function resolveNunchi(s){const counts={};Object.values(s.choices).forEach(v=>counts[v]=(counts[v]||0)+1);const winners=Object.entries(s.choices).filter(([uid,v])=>counts[v]===1).map(([uid])=>members.find(p=>p.user_id===uid)?.nickname);await finish({...s,result:winners.length?winners.join(", ")+" 승리!":"무승부!"});}
+async function finish(s,ended=true){await saveState({...s,phase:ended?"finished":s.phase},ended?"finished":"playing");}
+async function leaveRoom(){try{await supabase.rpc("leave_room",{p_room_id:currentRoom.id});}catch(e){showToast(e.message);}if(roomChannel)await supabase.removeChannel(roomChannel);if(sessionChannel)await supabase.removeChannel(sessionChannel);roomChannel=sessionChannel=null;currentRoom=null;session=null;root().innerHTML="";}
+async function showRoom(room){
+  currentRoom=room;
+  const auth=await supabase.auth.getUser();currentUser=auth.data.user?.id;
+  if(!currentUser)throw new Error("로그인 정보를 확인할 수 없어.");
+  await loadMembers();await loadSession();
+  root().innerHTML='<div class="modal-backdrop" id="room-backdrop"><section class="modal room-modal" role="dialog" aria-modal="true"></section></div>';
+  renderRoom();
+  roomChannel=supabase.channel("room-members-"+room.id).on("postgres_changes",{event:"*",schema:"public",table:"room_players",filter:"room_id=eq."+room.id},async()=>{try{await loadMembers();if(!session)renderRoom();}catch(e){showToast(e.message);}}).subscribe();
+  sessionChannel=supabase.channel("game-session-"+room.id).on("postgres_changes",{event:"*",schema:"public",table:"game_sessions",filter:"room_id=eq."+room.id},async()=>{try{await loadSession();renderRoom();}catch(e){showToast(e.message);}}).subscribe();
+  root().querySelector("#room-backdrop").onclick=e=>{if(e.target.id==="room-backdrop")leaveRoom();};
+}
+window.BJRoom={
+ async create({nickname,gameType,maxPlayers}){const {data,error}=await supabase.rpc("create_room",{p_nickname:nickname,p_game_type:gameType,p_max_players:maxPlayers});if(error)throw error;await showRoom(data);},
+ async join({nickname,code}){if(!/^[A-Z0-9]{6}$/.test(code))throw new Error("초대 코드는 영문 또는 숫자 6자리야.");const {data,error}=await supabase.rpc("join_room",{p_code:code,p_nickname:nickname});if(error)throw error;await showRoom(data);}
 };
