@@ -120,7 +120,8 @@ export function mount3DRace({container,gameType,players,userId,channel,onComplet
     const target=meshes.get(userId)?.position||new THREE.Vector3();const mine=meshes.get(userId);
     if(mine){const behind=new THREE.Vector3(0,7,12).applyAxisAngle(new THREE.Vector3(0,1,0),mine.rotation.y);camera.position.lerp(mine.position.clone().add(behind),.075);camera.lookAt(mine.position.x,mine.position.y+1,mine.position.z-3);}
     const main=hud.querySelector("[data-main]");if(main&&local){main.textContent=isKart?Math.min(3,Math.floor(local.progress/trackLength)+1)+" / 3 LAPS":"STAGE "+Math.min(12,Math.floor(local.progress/12)+1)+" / 12";if(local.finished)main.textContent=localMessage||"FINISH!";}
-    playerLabels.querySelectorAll("[data-label]").forEach(el=>{const p=byId.get(el.dataset.label);if(p)el.classList.toggle("is-me",p.id===userId);});
+    playerLabels.querySelectorAll("[data-label]").forEach(el=>{const p=byId.get(el.dataset.label);if(p){el.classList.toggle("is-me",p.id===userId);el.textContent=p.name+" · "+(isKart?Math.min(3,Math.floor(p.progress/trackLength)+1)+"/3 LAP":Math.min(12,Math.floor(p.progress/trackLength*12)+1)+"/12");}});
+    if(!completeSent&&roster.length&&roster.every(p=>p.finished)){completeSent=true;const ranked=[...roster].sort((a,b)=>b.progress-a.progress);onComplete?.({ranked,players:roster.map(p=>({...p,stage:Math.min(12,Math.floor(p.progress/trackLength*12)),lap:Math.min(3,Math.floor(p.progress/trackLength)+1)})),result:isKart?ranked[0].name+" 우승!":"장애물 코스 완주! "+ranked[0].name+" 우승!"});}
     renderer.render(scene,camera);
   }
   animate();
