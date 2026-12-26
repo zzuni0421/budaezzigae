@@ -216,7 +216,7 @@ async function raceStep(s,action){
     ...p,stage:p.stage+1,lives:Math.max(0,(p.lives??3)-(correct?0:1)),
     combo:correct?(p.combo||0)+1:0,
     score:(p.score||0)+(correct?100+Math.min(5,p.combo||0)*20:0),
-    finished:correct&&p.stage+1>=s.obstacles.length,
+    finished:p.stage+1>=s.obstacles.length,
     eliminated:!correct&&(p.lives??3)<=1
   });
   const mine=players.find(p=>p.id===currentUser);
