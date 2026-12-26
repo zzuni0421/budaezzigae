@@ -157,3 +157,26 @@ footer{border-top:1px solid #eee5dc;padding:20px 3.5%;display:flex;align-items:c
 .final-rank-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:800;color:#62574d}
 .final-rank-row>strong{font-size:11px;color:#d27655}
 .final-rank-row>small{font-size:9px;color:#9d9185;text-align:right}
+
+
+/* Three.js multiplayer race scenes */
+.race3d-shell{margin:14px 0 18px;padding:10px;border:1px solid #e9e1d8;border-radius:18px;background:#fff;box-shadow:0 12px 34px #4d443512}
+.race3d-intro{display:flex;flex-direction:column;gap:5px;padding:7px 8px 12px}
+.race3d-intro>span,.race3d-tag{font-size:9px;font-weight:900;letter-spacing:1.7px;color:#d47755}
+.race3d-intro>b{font-size:16px;color:#38332e}
+.race3d-intro>small{font-size:10px;line-height:1.5;color:#82776c}
+.race3d-stage{position:relative;width:100%;height:clamp(360px,58vw,570px);min-height:360px;overflow:hidden;border-radius:13px;background:#b9d9ec;isolation:isolate;touch-action:none}
+.race3d-stage canvas{display:block;width:100%;height:100%;outline:none}
+.race3d-hud{position:absolute;z-index:2;top:12px;left:12px;display:flex;flex-direction:column;gap:4px;max-width:calc(100% - 24px);padding:10px 13px;border:1px solid #ffffff8c;border-radius:11px;background:#172c3bd9;color:white;backdrop-filter:blur(8px);pointer-events:none}
+.race3d-hud .race3d-tag{color:#ffd29a;font-size:8px}
+.race3d-hud b{font-size:18px;letter-spacing:.2px}
+.race3d-hud small{font-size:9px;color:#e4edf1}
+.race3d-labels{position:absolute;z-index:2;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
+.race3d-labels span{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 8px;border:1px solid #ffffff80;border-radius:7px;background:#253a4ac9;color:#fff;font-size:9px;font-weight:800}
+.race3d-labels span.is-me{background:#e97852;color:#fff}
+.race3d-touch{position:absolute;z-index:3;right:12px;bottom:12px;left:12px;display:none;grid-template-columns:repeat(4,1fr);gap:8px;pointer-events:none}
+.race3d-touch button{min-height:48px;border:1px solid #ffffff8c;border-radius:12px;background:#172c3bd9;color:white;font-size:13px;font-weight:900;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
+.race3d-touch .touch-jump{background:#d87551}
+.race3d-touch .touch-go{background:#477f9e}
+@media(hover:none),(max-width:700px){.race3d-touch{display:grid}.race3d-stage{height:64vh;min-height:400px;max-height:620px}.race3d-hud{top:9px;left:9px}.race3d-labels{top:9px;right:9px}}
+@media(max-width:420px){.race3d-shell{padding:7px}.race3d-stage{min-height:390px}.race3d-touch{gap:5px;right:8px;left:8px;bottom:8px}.race3d-touch button{min-height:44px;font-size:11px}.race3d-intro>small{font-size:9px}}
