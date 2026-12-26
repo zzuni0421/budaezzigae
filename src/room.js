@@ -97,7 +97,7 @@ function gameBody() {
     html+='<div class="result-banner"><span>GAME COMPLETE</span><h3>게임 결과</h3><p>'+safe(s.result||"게임이 끝났어.")+'</p></div>';
     if(currentRoom.game_type==="nunchi")html+='<div class="score-strip">'+members.map(p=>'<span>'+safe(p.nickname)+' <b>'+(s.score?.[p.user_id]||0)+'점</b></span>').join("")+'</div>';
     if(currentRoom.game_type==="kart"){
-      const ranked=[...(s.players||[])].sort((a,b)=>(b.distance||0)-(a.distance||0));
+      const ranked=[...(s.players||[])].sort((a,b)=>(a.finishOrder||99)-(b.finishOrder||99));
       html+='<div class="final-rankings"><h4>레이스 최종 순위</h4>'+ranked.map((p,i)=>'<div class="final-rank-row"><b class="rank-number">'+(i+1)+'</b><span>'+safe(p.name)+'</span><strong>'+Math.round(p.distance||0)+'m</strong><small>'+Math.min(3,Math.floor((p.distance||0)/60)+1)+' LAP</small></div>').join("")+'</div>';
     }
     if(currentRoom.game_type==="obstacle"){
@@ -166,7 +166,7 @@ function renderRoom(){
   root().querySelectorAll(".game-action").forEach(b=>b.onclick=async()=>{if(b.disabled)return;try{const a=b.dataset.action;if(a==="게임 시작")await startGame();else if(a==="밤 종료 및 낮으로")await advanceMafia(session.state);else if(a==="투표 결과 공개")await resolveMafia(session.state);else if(a==="투표 결과")await resolveLiar(session.state);else if(a==="힌트 라운드 완료")await saveState({...session.state,phase:"vote",votes:{}});else if(a==="결과 확인")await resolveNunchi(session.state);else await raceStep(session.state,a);}catch(e){showToast(e.message);}});
   if(session&&session.phase!=="finished"&&(currentRoom.game_type==="kart"||currentRoom.game_type==="obstacle")){
     const stage=root().querySelector("#race3d-stage");
-    if(stage)race3dDispose=mount3DRace({container:stage,gameType:currentRoom.game_type,players:session.state?.players||[],userId:currentUser,channel:sessionChannel,onComplete:({players,result})=>{if(!isHost())return;const state=session?.state||{};const merged=(state.players||[]).map(p=>{const live=players.find(x=>x.id===p.id);return live?{...p,distance:live.progress,stage:live.stage||0,finished:live.finished}:p;});finish({...state,players:merged,result}).catch(e=>showToast(e.message));}});
+    if(stage)race3dDispose=mount3DRace({container:stage,gameType:currentRoom.game_type,players:session.state?.players||[],userId:currentUser,channel:sessionChannel,onComplete:({players,result})=>{if(!isHost())return;const state=session?.state||{};const merged=(state.players||[]).map(p=>{const live=players.find(x=>x.id===p.id);return live?{...p,distance:live.progress,stage:live.stage||0,finished:live.finished,finishOrder:live.finishOrder||99}:p;});finish({...state,players:merged,result}).catch(e=>showToast(e.message));}});
   }
 }
 async function submitMafiaTarget(target){const s=session.state;if(s.phase!=="night"||s.roles?.[currentUser]!=="mafia"||(s.dead||[]).includes(currentUser))return showToast("마피아만 밤에 대상을 고를 수 있어.");if(s.roles?.[target]==="mafia"||(s.dead||[]).includes(target))return showToast("선택할 수 없는 대상이야.");try{await saveState({...s,target,log:[...(s.log||[]),"마피아가 대상을 지목했어."]});}catch(e){showToast(e.message);}}
