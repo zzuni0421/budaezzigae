@@ -84,3 +84,67 @@ footer{border-top:1px solid #eee5dc;padding:20px 3.5%;display:flex;align-items:c
 .result-banner>span{font-size:9px;font-weight:900;letter-spacing:1.7px;color:#cf805e}
 .result-banner h3{margin:8px 0;font-size:23px}
 .result-banner p{margin:0;font-size:14px;font-weight:800;color:#a45d43}
+
+
+/* Kart Grand Prix */
+.race-head,.obstacle-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 15px}
+.race-kicker{font-size:9px;font-weight:900;letter-spacing:1.8px;color:#b78356}
+.race-head h3,.obstacle-head h3{margin:5px 0 0;font-size:23px;letter-spacing:-.8px}
+.race-round{min-width:66px;padding:9px 11px;border:1px solid #eadfd1;border-radius:12px;background:#fff;text-align:center}
+.race-round b{display:block;font-size:23px;line-height:1;color:#d66f4d}
+.race-round small{display:block;margin-top:4px;font-size:8px;font-weight:900;letter-spacing:1px;color:#a29484}
+.track-event{position:relative;overflow:hidden;margin:13px 0;padding:14px 16px;border:1px solid #d9e6ed;border-radius:13px;background:linear-gradient(120deg,#edf6fa,#f8fbfd)}
+.track-event:after{content:"";position:absolute;right:-15px;top:-28px;width:100px;height:100px;border:15px solid #d7e8f0;border-radius:50%;opacity:.55}
+.track-event-tag{display:block;font-size:8px;font-weight:900;letter-spacing:1.4px;color:#7191a2}
+.track-event strong{display:block;margin-top:5px;font-size:16px;color:#3f6477}
+.track-event p{margin:3px 0 0;font-size:10px;color:#718c9b}
+.kart-hud,.obstacle-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+.kart-hud>div,.obstacle-hud>div{min-width:0;padding:10px 9px;border:1px solid #eee5dc;border-radius:11px;background:#fff;text-align:center}
+.kart-hud small,.obstacle-hud small{display:block;margin-bottom:5px;font-size:8px;font-weight:900;letter-spacing:1px;color:#a09284}
+.kart-hud b,.obstacle-hud b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#61564c}
+.kart-hud>div:nth-child(2) b{color:#4b94b4;letter-spacing:2px}
+.kart-hud>div:nth-child(3) b{color:#d47a4e;letter-spacing:2px}
+.kart-track{display:grid;gap:12px;margin:15px 0;padding:13px;border:1px solid #ece5dc;border-radius:14px;background:#fff}
+.kart-lane{min-width:0}
+.kart-lane-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:10px}
+.kart-lane-head b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#63594f}
+.kart-lane-head span{flex:none;color:#a3988d;font-size:9px}
+.kart-lane-road{position:relative;height:15px;overflow:visible;border:1px solid #e6e0d8;border-radius:8px;background:repeating-linear-gradient(90deg,#f1eee9 0,#f1eee9 8%,#fff 8%,#fff 9%)}
+.kart-distance{height:100%;border-radius:7px;background:linear-gradient(90deg,#a8c9d7,#5e9eb7);transition:width .35s ease}
+.kart-marker{position:absolute;top:50%;width:19px;height:13px;border:2px solid white;border-radius:5px 8px 4px 4px;background:#ed805b;box-shadow:0 2px 5px #0003;transform:translate(-50%,-50%)}
+.kart-lane:nth-child(2n) .kart-marker{background:#8a79ba}
+.kart-lane:nth-child(3n) .kart-marker{background:#65a886}
+.kart-lane>small{display:block;margin-top:4px;text-align:right;font-size:8px;color:#9b8e81}
+.kart-action-area{margin:16px 0 10px}
+.kart-action-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}
+.kart-action-title b{font-size:12px;color:#5e554d}
+.kart-action-title span{font-size:9px;font-weight:900;letter-spacing:.7px;color:#b18a70}
+.kart-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kart-action-card{min-width:0;min-height:112px;padding:12px 9px;border:1px solid #e7ded4;border-radius:13px;background:linear-gradient(160deg,#fff,#faf7f2);text-align:left;cursor:pointer;transition:transform .16s,border-color .16s,box-shadow .16s}
+.kart-action-card:hover:not(:disabled){transform:translateY(-3px);border-color:#e9a184;box-shadow:0 8px 18px #72533a12}
+.kart-action-card strong{display:block;font-size:14px;color:#51483f}
+.kart-action-card b{display:block;margin:7px 0 5px;font-size:10px;color:#d27655}
+.kart-action-card small{display:block;font-size:9px;line-height:1.5;color:#988b7f}
+.kart-action-card.kart-boost{border-color:#e8d7b0;background:linear-gradient(145deg,#fff9e9,#fff)}
+.kart-action-card.kart-boost b{color:#b48b3f}
+.kart-action-card:disabled{opacity:.45;cursor:not-allowed}
+.race-waiting{padding:10px 12px;border-radius:10px;background:#f5f1eb;color:#8b7e71!important;font-size:10px!important}
+.obstacle-hud>div:first-child b{color:#d56e61;letter-spacing:2px}
+.obstacle-hud>div:nth-child(2) b{color:#6e9a7a}
+.obstacle-hud>div:nth-child(3) b{color:#bd8a46}
+.obstacle-course{display:grid;gap:9px;margin:14px 0;padding:13px;border:1px solid #eee5dc;border-radius:13px;background:#fff}
+.obstacle-runner{display:grid;grid-template-columns:90px 1fr 44px;gap:8px;align-items:center}
+.obstacle-runner>div:first-child{min-width:0}
+.obstacle-runner b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#65594f}
+.obstacle-runner small{display:block;margin-top:3px;font-size:8px;color:#a09284}
+.obstacle-runner>strong{text-align:right;font-size:9px;color:#bd8651}
+.obstacle-progress{height:8px;overflow:hidden;border-radius:9px;background:#f0ece6}
+.obstacle-progress i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#a8c9ae,#5c9a77);transition:width .3s}
+.obstacle-challenge{margin:15px 0;padding:19px 16px;border:1px solid #e8d9bd;border-radius:15px;background:linear-gradient(145deg,#fff8e9,#fffdf8);text-align:center}
+.obstacle-challenge .obstacle-kicker{color:#b08c55}
+.obstacle-challenge h4{margin:8px 0 5px;font-size:22px;letter-spacing:-.6px;color:#6e5940}
+.obstacle-challenge p{margin:0 0 15px;color:#927d62}
+.obstacle-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.obstacle-option{min-height:46px;padding:8px 6px;border:1px solid #e7d8bd;border-radius:10px;background:#fff;color:#715c42;font-size:12px;font-weight:900;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
+.obstacle-option:hover{transform:translateY(-2px);border-color:#c6a16a;background:#fff4d9}
+@media(max-width:480px){.kart-actions{gap:5px}.kart-action-card{min-height:120px;padding:10px 7px}.kart-action-card strong{font-size:12px}.kart-action-card b{font-size:9px}.kart-action-card small{font-size:8px}.obstacle-runner{grid-template-columns:72px 1fr 38px}.obstacle-options{gap:5px}.obstacle-option{font-size:10px}.kart-hud,.obstacle-hud{gap:5px}.kart-hud>div,.obstacle-hud>div{padding:9px 5px}}
