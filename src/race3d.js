@@ -104,10 +104,10 @@ export function mount3DRace({container,gameType,players,userId,channel,onComplet
         local.jump=Math.max(0,local.jump-8.8*dt);
         local.slide=keyState.has("Shift")?1:Math.max(0,local.slide-dt*3);
         local.progress+=local.speed*dt;
-        const stage=Math.floor(local.progress/12);
-        if(stage>=12){local.progress=trackLength;local.finished=true;local.finishedAt=Date.now();localMessage="COURSE CLEAR!";}
+        const stage=Math.floor(local.progress/trackLength*12);
+        if(local.progress>=trackLength){local.progress=trackLength;local.finished=true;local.finishedAt=Date.now();localMessage="COURSE CLEAR!";}
         // Simple obstacle contact: hit the lane hazard unless jumping or sliding.
-        const obstacleIndex=Math.floor(local.progress/12);
+        const obstacleIndex=Math.floor(local.progress/trackLength*12);
         if(obstacleIndex!==local.hitAt&&obstacleIndex<12&&obstacleIndex>=0){
           local.hitAt=obstacleIndex;
           const mustJump=obstacleIndex%3===0,mustSlide=obstacleIndex%3===1;
