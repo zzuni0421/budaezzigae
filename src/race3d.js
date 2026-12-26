@@ -7,7 +7,7 @@ const keyState=new Set();
 export function mount3DRace({container,gameType,players,userId,channel,onComplete}){
   if(!container)return ()=>{};
   const isKart=gameType==="kart";
-  const roster=players.map((p,i)=>({id:p.id,name:p.name,color:COLORS[i%COLORS.length],progress:0,lane:(i-(players.length-1)/2)*.65,speed:0,jump:0,slide:0,finished:false,hitAt:-1}));
+  const roster=players.map((p,i)=>({id:p.id,name:p.name,color:COLORS[i%COLORS.length],progress:0,lane:(i-(players.length-1)/2)*.65,speed:0,jump:0,slide:0,finished:false,finishedAt:null,hitAt:-1}));
   const byId=new Map(roster.map(p=>[p.id,p]));
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(isKart?0xb9d9ec:0xb9d9df);
@@ -76,8 +76,8 @@ export function mount3DRace({container,gameType,players,userId,channel,onComplet
   window.addEventListener("keydown",onKey);window.addEventListener("keyup",offKey);
   controls.querySelectorAll("button").forEach(b=>{const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();keyState.add(k);b.setPointerCapture?.(e.pointerId);});["pointerup","pointercancel","lostpointercapture"].forEach(ev=>b.addEventListener(ev,()=>keyState.delete(k)));});
   const resize=()=>{const w=container.clientWidth||800,h=container.clientHeight||480;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);};resize();const ro=new ResizeObserver(resize);ro.observe(container);
-  const broadcast=async()=>{if(!channel||!local)return;try{await channel.send({type:"broadcast",event:"race3d",payload:{id:userId,progress:local.progress,lane:local.lane,speed:local.speed,jump:local.jump,slide:local.slide,finished:local.finished,at:Date.now()}});}catch{}};
-  const onBroadcast=(event)=>{const payload=event.detail||event.payload;if(!payload||payload.id===userId)return;const p=byId.get(payload.id);if(!p)return;Object.assign(p,{progress:payload.progress||0,lane:payload.lane||0,speed:payload.speed||0,jump:payload.jump||0,slide:payload.slide||0,finished:!!payload.finished});};
+  const broadcast=async()=>{if(!channel||!local)return;try{await channel.send({type:"broadcast",event:"race3d",payload:{id:userId,progress:local.progress,lane:local.lane,speed:local.speed,jump:local.jump,slide:local.slide,finished:local.finished,finishedAt:local.finishedAt,at:Date.now()}});}catch{}};
+  const onBroadcast=(event)=>{const payload=event.detail||event.payload;if(!payload||payload.id===userId)return;const p=byId.get(payload.id);if(!p)return;Object.assign(p,{progress:payload.progress||0,lane:payload.lane||0,speed:payload.speed||0,jump:payload.jump||0,slide:payload.slide||0,finished:!!payload.finished,finishedAt:payload.finishedAt||p.finishedAt});};
   window.addEventListener("budae:race3d",onBroadcast);
   const getPos=(p)=>{const t=((p.progress/trackLength)%1+1)%1,point=curve.getPointAt(t),tan=curve.getTangentAt(t),side=new THREE.Vector3(-tan.z,0,tan.x).normalize();point.addScaledVector(side,p.lane*1.7);point.y=p.jump;return {point,tan};};
   const clock=new THREE.Clock();
@@ -95,7 +95,7 @@ export function mount3DRace({container,gameType,players,userId,channel,onComplet
         if(left)local.lane=clamp(local.lane+2.8*dt,-2.2,2.2);
         if(right)local.lane=clamp(local.lane-2.8*dt,-2.2,2.2);
         local.progress+=local.speed*dt*(boost?1.08:1);
-        if(local.progress>=trackLength*3){local.progress=trackLength*3;local.finished=true;localMessage="FINISH!";}
+        if(local.progress>=trackLength*3){local.progress=trackLength*3;local.finished=true;local.finishedAt=Date.now();localMessage="FINISH!";}
       }else{
         local.speed=clamp(local.speed+(forward?13:back?-15:-4)*dt,0,boost?19:13);
         if(left)local.lane=clamp(local.lane-4*dt,-3,3);
@@ -105,7 +105,7 @@ export function mount3DRace({container,gameType,players,userId,channel,onComplet
         local.slide=keyState.has("Shift")?1:Math.max(0,local.slide-dt*3);
         local.progress+=local.speed*dt;
         const stage=Math.floor(local.progress/12);
-        if(stage>=12){local.progress=trackLength;local.finished=true;localMessage="COURSE CLEAR!";}
+        if(stage>=12){local.progress=trackLength;local.finished=true;local.finishedAt=Date.now();localMessage="COURSE CLEAR!";}
         // Simple obstacle contact: hit the lane hazard unless jumping or sliding.
         const obstacleIndex=Math.floor(local.progress/12);
         if(obstacleIndex!==local.hitAt&&obstacleIndex<12&&obstacleIndex>=0){
@@ -121,7 +121,7 @@ export function mount3DRace({container,gameType,players,userId,channel,onComplet
     if(mine){const behind=new THREE.Vector3(0,7,12).applyAxisAngle(new THREE.Vector3(0,1,0),mine.rotation.y);camera.position.lerp(mine.position.clone().add(behind),.075);camera.lookAt(mine.position.x,mine.position.y+1,mine.position.z-3);}
     const main=hud.querySelector("[data-main]");if(main&&local){main.textContent=isKart?Math.min(3,Math.floor(local.progress/trackLength)+1)+" / 3 LAPS":"STAGE "+Math.min(12,Math.floor(local.progress/12)+1)+" / 12";if(local.finished)main.textContent=localMessage||"FINISH!";}
     playerLabels.querySelectorAll("[data-label]").forEach(el=>{const p=byId.get(el.dataset.label);if(p){el.classList.toggle("is-me",p.id===userId);el.textContent=p.name+" · "+(isKart?Math.min(3,Math.floor(p.progress/trackLength)+1)+"/3 LAP":Math.min(12,Math.floor(p.progress/trackLength*12)+1)+"/12");}});
-    if(!completeSent&&roster.length&&roster.every(p=>p.finished)){completeSent=true;const ranked=[...roster].sort((a,b)=>b.progress-a.progress);onComplete?.({ranked,players:roster.map(p=>({...p,stage:Math.min(12,Math.floor(p.progress/trackLength*12)),lap:Math.min(3,Math.floor(p.progress/trackLength)+1)})),result:isKart?ranked[0].name+" 우승!":"장애물 코스 완주! "+ranked[0].name+" 우승!"});}
+    if(!completeSent&&roster.length&&roster.every(p=>p.finished)){completeSent=true;const ranked=[...roster].sort((a,b)=>(a.finishedAt||Infinity)-(b.finishedAt||Infinity));onComplete?.({ranked,players:ranked.map((p,i)=>({...p,finishOrder:i+1,stage:Math.min(12,Math.floor(p.progress/trackLength*12)),lap:Math.min(3,Math.floor(p.progress/trackLength)+1)})),result:isKart?ranked[0].name+" 우승!":"장애물 코스 완주! "+ranked[0].name+" 우승!"});}
     renderer.render(scene,camera);
   }
   animate();
