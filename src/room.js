@@ -8,6 +8,7 @@ let members = [];
 let session = null;
 let bombTimer = null;
 let bombResolving = false;
+let bombLastCheck = 0;
 const safe = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const title = id => games.find(g => g.id === id)?.name || "미니게임";
 const words = ["사과","피자","수영장","도서관","고양이","비행기","아이스크림","축구","놀이공원","라면"];
@@ -83,7 +84,7 @@ function gameBody() {
   } else if(currentRoom.game_type==="kart"||currentRoom.game_type==="obstacle"){
     const kart=currentRoom.game_type==="kart", mine=s.players.find(p=>p.id===id)||{};
     html+='<h3>'+(kart?"카트 레이싱":"장애물 레이스")+'</h3><p>'+(kart?"가속과 드리프트를 조합해 달려. 부스터는 3번 쓸 수 있어.":"장애물에 맞는 행동을 선택해. 틀리면 뒤로 밀려!")+'</p>';
-    html+='<div class="race-list">'+s.players.map(p=>'<div class="race-row"><span>'+safe(p.name)+'</span><div class="race-track"><i style="width:'+Math.min(100,p.progress)+'%"></i></div><b>'+Math.floor(p.progress)+'%</b></div>').join("")+'</div>';
+    html+='<div class="race-list">'+s.players.map(p=>'<div class="race-row"><span>'+safe(p.name)+'</span><div class="race-track"><i style="width:'+Math.min(100,p.progress)+'%"></i><b class="race-car" style="left:'+Math.min(98,p.progress)+'%"></b></div><b>'+Math.floor(p.progress)+'%</b></div>').join("")+'</div>';
     if(!finished&&mine.progress<100){
       if(kart)html+='<div class="race-controls">'+actionButton("가속",null,false)+actionButton("드리프트",null,false)+actionButton("부스터 ("+(mine.boost??3)+")",null,(mine.boost??3)<=0)+'</div>';
       else html+='<div class="obstacle-card"><span class="obstacle-kicker">다가오는 장애물</span><strong>'+(mine.challenge==="jump"?"낮은 장벽":"바닥 함정")+'</strong><p>'+(mine.challenge==="jump"?"점프로 넘어가!":"슬라이드로 피해야 해!")+'</p><div class="race-controls">'+actionButton("점프",null,false)+actionButton("슬라이드",null,false)+'</div></div>';
@@ -142,12 +143,17 @@ async function showRoom(room){
     const timer=root().querySelector(".bomb-timer");
     const remaining=Math.max(0,((session.state?.deadline||Date.now())-Date.now())/1000);
     if(timer)timer.textContent=remaining.toFixed(1);
-    if(remaining<=0&&isHost()&&!bombResolving){
-      bombResolving=true;
-      try{await explodeBomb();}catch(e){showToast(e.message||"폭탄 처리에 실패했어.");}
+    const now=Date.now();
+    if(remaining<=0&&!bombResolving&&now-bombLastCheck>900){
+      bombResolving=true;bombLastCheck=now;
+      try{
+        const {data,error}=await supabase.rpc("advance_bomb_if_expired",{p_room_id:currentRoom.id});
+        if(error)throw error;
+        if(data){session=data;renderRoom();}
+      }catch(e){showToast(e.message||"폭탄 처리에 실패했어.");}
       finally{bombResolving=false;}
     }
-  },200);
+  },250);
 }
 window.BJRoom={
  async create({nickname,gameType,maxPlayers}){const {data,error}=await supabase.rpc("create_room",{p_nickname:nickname,p_game_type:gameType,p_max_players:maxPlayers});if(error)throw error;await showRoom(data);},
