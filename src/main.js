@@ -1,4 +1,5 @@
 import "./style.css";
+import { createClient } from "@supabase/supabase-js";
 import mafiaThumb from "./assets/mafia.svg";
 import liarThumb from "./assets/liar.svg";
 import kartThumb from "./assets/kart.svg";
@@ -16,6 +17,12 @@ const games = [
 ];
 
 const app = document.querySelector("#app");
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+window.BJ = { supabase, games, showToast: (message) => showToast(message) };
+import("./room.js").catch(error => console.error("Room module load failed", error));
+if (supabase) supabase.auth.getSession().then(async ({data,error}) => { if(error) throw error; if(!data.session){const result=await supabase.auth.signInAnonymously();if(result.error)throw result.error;} }).catch(error => showToast("서버 연결 실패: "+error.message));
 let selectedGame = games[0];
 let modalMode = "";
 let nickname = localStorage.getItem("budae-nickname") || "";
@@ -112,6 +119,8 @@ function openModal(mode) {
         <span class="modal-kicker">${isCreate ? "MAKE A ROOM" : "JOIN YOUR FRIENDS"}</span>
         <h2 id="modal-title">${isCreate ? "새로운 방 만들기" : "초대 코드로 참가하기"}</h2>
         <p class="modal-description">${isCreate ? "함께 플레이할 게임과 인원수를 정해 줘." : "친구가 공유한 초대 코드를 입력해 줘."}</p>
+        <label class="field-label" for="room-nickname">내 닉네임</label>
+        <input id="room-nickname" class="field-control" maxlength="12" placeholder="닉네임 (최대 12자)" value="${escapeHtml(nickname)}" />
         ${isCreate ? `
           <label class="field-label" for="game-select">플레이할 게임</label>
           <select id="game-select" class="field-control">${games.map(game => `<option value="${game.id}" ${game.id === selectedGame.id ? "selected" : ""}>${game.name}</option>`).join("")}</select>
@@ -121,21 +130,29 @@ function openModal(mode) {
           <label class="field-label" for="invite-code">초대 코드</label>
           <input id="invite-code" class="field-control code-input" maxlength="8" placeholder="예: ABC123" autocomplete="off"/>
         `}
-        <div class="inline-notice">실시간 방 연결은 Supabase 설정 후 사용할 수 있어. 지금은 화면과 기본 조작을 먼저 만드는 단계야.</div>
+        <p class="form-error" id="room-error"></p>
         <button class="primary-button modal-submit" id="modal-submit">${isCreate ? "방 만들기" : "참가하기"} ${icon("arrow")}</button>
       </section>
     </div>`;
   document.querySelector("#modal-close").addEventListener("click", closeModal);
   document.querySelector("#modal-backdrop").addEventListener("click", event => { if (event.target.id === "modal-backdrop") closeModal(); });
-  document.querySelector("#modal-submit").addEventListener("click", () => {
-    if (isCreate) {
-      selectedGame = games.find(game => game.id === document.querySelector("#game-select").value);
-      showToast(`${selectedGame.name} 방 생성은 실시간 서버 연결 후 활성화돼.`);
-    } else {
-      const code = document.querySelector("#invite-code").value.trim();
-      if (!code) { showToast("초대 코드를 입력해 줘."); return; }
-      showToast("아직 실시간 서버가 연결되지 않았어. Supabase 설정이 필요해.");
-    }
+  document.querySelector("#modal-submit").addEventListener("click", async () => {
+    const errorBox = document.querySelector("#room-error");
+    const nextNickname = document.querySelector("#room-nickname").value.trim();
+    if (!nextNickname || nextNickname.length > 12) { errorBox.textContent = "닉네임은 1~12자로 입력해 줘."; return; }
+    nickname = nextNickname; localStorage.setItem("budae-nickname", nickname);
+    if (!supabase) { errorBox.textContent = "Supabase 연결 정보가 없어. .env 설정이 필요해."; return; }
+    const button = document.querySelector("#modal-submit"); button.disabled = true;
+    try {
+      if (isCreate) {
+        selectedGame = games.find(game => game.id === document.querySelector("#game-select").value);
+        const maxPlayers = Number.parseInt(document.querySelector("#room-capacity").value, 10);
+        await window.BJRoom.create({ nickname, gameType: selectedGame.id, maxPlayers });
+      } else {
+        const code = document.querySelector("#invite-code").value.trim().toUpperCase();
+        await window.BJRoom.join({ nickname, code });
+      }
+    } catch (error) { errorBox.textContent = error.message || "요청을 처리하지 못했어."; button.disabled = false; }
   });
 }
 
