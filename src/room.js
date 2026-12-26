@@ -101,7 +101,7 @@ function gameBody() {
       html+='<div class="final-rankings"><h4>레이스 최종 순위</h4>'+ranked.map((p,i)=>'<div class="final-rank-row"><b class="rank-number">'+(i+1)+'</b><span>'+safe(p.name)+'</span><strong>'+Math.round(p.distance||0)+'m</strong><small>'+Math.min(3,Math.floor((p.distance||0)/60)+1)+' LAP</small></div>').join("")+'</div>';
     }
     if(currentRoom.game_type==="obstacle"){
-      const ranked=[...(s.players||[])].sort((a,b)=>(Number(b.finished)-Number(a.finished))||b.score-a.score||b.stage-a.stage);
+      const ranked=[...(s.players||[])].sort((a,b)=>(Number(b.finished)-Number(a.finished))||(a.finishOrder||99)-(b.finishOrder||99)||b.score-a.score||b.stage-a.stage);
       html+='<div class="final-rankings"><h4>장애물 코스 최종 순위</h4>'+ranked.map((p,i)=>'<div class="final-rank-row"><b class="rank-number">'+(i+1)+'</b><span>'+safe(p.name)+'</span><strong>'+p.score+'점</strong><small>'+(p.finished?"완주":p.eliminated?"탈락":p.stage+"/12")+'</small></div>').join("")+'</div>';
     }
   }
