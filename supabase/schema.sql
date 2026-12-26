@@ -21,9 +21,9 @@ create index if not exists room_players_user_idx on public.room_players(user_id)
 alter table public.game_rooms enable row level security;
 alter table public.room_players enable row level security;
 create or replace function public.is_room_member(p_room_id uuid)
-returns boolean language sql stable security definer set search_path=public,auth as $
+returns boolean language sql stable security definer set search_path=public,auth as $function$
  select exists(select 1 from public.room_players where room_id=p_room_id and user_id=auth.uid());
-$;
+$function$;
 revoke all on function public.is_room_member(uuid) from public;
 grant execute on function public.is_room_member(uuid) to authenticated;
 drop policy if exists "room members can read room" on public.game_rooms;
@@ -32,7 +32,7 @@ drop policy if exists "players can read members of their rooms" on public.room_p
 create policy "players can read members of their rooms" on public.room_players for select to authenticated using (public.is_room_member(room_id));
 
 create or replace function public.create_room(p_nickname text,p_game_type text,p_max_players int)
-returns public.game_rooms language plpgsql security definer set search_path=public,auth as $$
+returns public.game_rooms language plpgsql security definer set search_path=public,auth as $function$$
 declare v_room public.game_rooms; v_code text;
 begin
  if auth.uid() is null then raise exception '로그인이 필요해.'; end if;
@@ -49,7 +49,7 @@ begin
 end; $$;
 
 create or replace function public.join_room(p_code text,p_nickname text)
-returns public.game_rooms language plpgsql security definer set search_path=public,auth as $$
+returns public.game_rooms language plpgsql security definer set search_path=public,auth as $function$$
 declare v_room public.game_rooms; v_count int;
 begin
  if auth.uid() is null then raise exception '로그인이 필요해.'; end if;
@@ -64,7 +64,7 @@ begin
 end; $$;
 
 create or replace function public.leave_room(p_room_id uuid)
-returns void language plpgsql security definer set search_path=public,auth as $$
+returns void language plpgsql security definer set search_path=public,auth as $function$$
 declare v_host uuid;
 begin
  delete from public.room_players where room_id=p_room_id and user_id=auth.uid();
@@ -86,7 +86,7 @@ grant execute on function public.leave_room(uuid) to authenticated;
 grant select on public.game_rooms,public.room_players to authenticated;
 
 alter table public.room_players replica identity full;
-do $
+do $block$
 begin
  if not exists (
   select 1 from pg_publication_tables
@@ -94,4 +94,4 @@ begin
  ) then
   alter publication supabase_realtime add table public.room_players;
  end if;
-end $;
+end $block$;
