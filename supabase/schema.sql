@@ -46,7 +46,7 @@ begin
  insert into public.game_rooms(code,game_type,host_id,max_players) values(v_code,p_game_type,auth.uid(),p_max_players) returning * into v_room;
  insert into public.room_players(room_id,user_id,nickname) values(v_room.id,auth.uid(),trim(p_nickname));
  return v_room;
-end; $$;
+end; $function$;
 
 create or replace function public.join_room(p_code text,p_nickname text)
 returns public.game_rooms language plpgsql security definer set search_path=public,auth as $function$$
@@ -61,7 +61,7 @@ begin
  insert into public.room_players(room_id,user_id,nickname) values(v_room.id,auth.uid(),trim(p_nickname))
  on conflict(room_id,user_id) do update set nickname=excluded.nickname;
  return v_room;
-end; $$;
+end; $function$;
 
 create or replace function public.leave_room(p_room_id uuid)
 returns void language plpgsql security definer set search_path=public,auth as $function$$
@@ -75,7 +75,7 @@ begin
  elsif not exists(select 1 from public.room_players where room_id=p_room_id) then
   delete from public.game_rooms where id=p_room_id;
  end if;
-end; $$;
+end; $function$;
 
 revoke all on function public.create_room(text,text,int) from public;
 revoke all on function public.join_room(text,text) from public;
