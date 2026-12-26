@@ -4,7 +4,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const COLORS=[0xff765d,0x68a8e8,0x8ccf9a,0xb18be8,0xf1bd59,0x55c5bc,0xe78bb4,0x9aa7b5];
 const keyState=new Set();
 
-export function mount3DRace({container,gameType,players,userId,channel}){
+export function mount3DRace({container,gameType,players,userId,channel,onComplete}){
   if(!container)return ()=>{};
   const isKart=gameType==="kart";
   const roster=players.map((p,i)=>({id:p.id,name:p.name,color:COLORS[i%COLORS.length],progress:0,lane:(i-(players.length-1)/2)*.65,speed:0,jump:0,slide:0,finished:false,hitAt:-1}));
@@ -70,7 +70,7 @@ export function mount3DRace({container,gameType,players,userId,channel}){
   playerLabels.innerHTML=roster.map(p=>'<span data-label="'+p.id.replace(/"/g,"")+'">'+p.name.replace(/[&<>"]/g,"")+'</span>').join("");
   const hud=document.createElement("div");hud.className="race3d-hud";hud.innerHTML=isKart?'<span class="race3d-tag">GRAND PRIX</span><b data-main>0 / 3 LAPS</b><small>W 가속 · A/D 방향 · SPACE 드리프트 · SHIFT 부스터</small>':'<span class="race3d-tag">OBSTACLE RUN</span><b data-main>STAGE 1 / 12</b><small>W 이동 · A/D 좌우 · SPACE 점프 · SHIFT 슬라이드</small>';container.appendChild(hud);
   const controls=document.createElement("div");controls.className="race3d-touch";controls.innerHTML='<button data-key="ArrowLeft">◀</button><button data-key="Space" class="touch-jump">JUMP</button><button data-key="Shift" class="touch-special">SPECIAL</button><button data-key="ArrowRight">▶</button><button data-key="ArrowUp" class="touch-go">GO</button>';container.appendChild(controls);controls.querySelector(".touch-jump").textContent=isKart?"DRIFT":"JUMP";controls.querySelector(".touch-special").textContent=isKart?"BOOST":"SLIDE";
-  const local=byId.get(userId);let running=true,frame=0,lastSend=0,lastBroadcast=0,sendTick=0,localMessage="";
+  const local=byId.get(userId);let running=true,frame=0,lastSend=0,lastBroadcast=0,sendTick=0,localMessage="",completeSent=false;
   const onKey=e=>{const k=e.code==="Space"?"Space":e.code==="ShiftLeft"||e.code==="ShiftRight"?"Shift":e.key.startsWith("Arrow")?e.key:e.key.toLowerCase();if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space","Shift","w","a","s","d"].includes(k)){keyState.add(k);if(k==="Space")e.preventDefault();}};
   const offKey=e=>{const k=e.code==="Space"?"Space":e.code==="ShiftLeft"||e.code==="ShiftRight"?"Shift":e.key.toLowerCase();keyState.delete(k);};
   window.addEventListener("keydown",onKey);window.addEventListener("keyup",offKey);
