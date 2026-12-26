@@ -60,11 +60,12 @@ async function startGame() {
   session=saved.data;renderRoom();
 }
 function actionButton(label,fn,disabled=false){return '<button class="primary-button game-action" data-action="'+safe(label)+'" '+(disabled?"disabled":"")+'>'+label+'</button>';}
+function minPlayers(game){return ({mafia:4,liar:3,kart:2,obstacle:2,bomb:3,nunchi:2})[game]||2;}
 function gameBody() {
-  if(!session) return '<div class="room-member-head"><b>참가자</b><span>'+members.length+'/'+currentRoom.max_players+'</span></div><div class="room-member-list">'+members.map(p=>'<div class="room-player"><span class="player-avatar">'+safe(p.nickname.slice(0,1))+'</span><span>'+safe(p.nickname)+'</span>'+(p.user_id===currentRoom.host_id?'<b class="host-label">방장</b>':'')+'</div>').join('')+'</div><p class="room-wait-note">2명 이상이면 방장이 게임을 시작할 수 있어.</p>'+(isHost()?actionButton("게임 시작",startGame,members.length<2):'<p class="room-wait-note">방장이 게임을 시작할 때까지 기다려 줘.</p>');
+  if(!session) return '<div class="room-member-head"><b>참가자</b><span>'+members.length+'/'+currentRoom.max_players+'</span></div><div class="room-member-list">'+members.map(p=>'<div class="room-player"><span class="player-avatar">'+safe(p.nickname.slice(0,1))+'</span><span>'+safe(p.nickname)+'</span>'+(p.user_id===currentRoom.host_id?'<b class="host-label">방장</b>':'')+'</div>').join('')+'</div><p class="room-wait-note">'+title(currentRoom.game_type)+' 시작 조건: '+minPlayers(currentRoom.game_type)+'명 이상</p>'+(isHost()?actionButton("게임 시작",startGame,members.length<minPlayers(currentRoom.game_type)):'<p class="room-wait-note">방장이 게임을 시작할 때까지 기다려 줘.</p>');
   const s=session.state||{}, id=currentUser, finished=session.phase==="finished";
   let html='<div class="game-panel"><div class="game-status">'+(finished?"게임 종료": "ROUND "+(s.round||1))+'</div>';
-  if(finished) html+='<h3>게임 결과</h3><p>'+safe(s.result||"게임이 끝났어.")+'</p>';
+  if(finished){html+='<div class="result-banner"><span>GAME COMPLETE</span><h3>게임 결과</h3><p>'+safe(s.result||"게임이 끝났어.")+'</p></div>';if(currentRoom.game_type==="nunchi")html+='<div class="score-strip">'+members.map(p=>'<span>'+safe(p.nickname)+' <b>'+(s.score?.[p.user_id]||0)+'점</b></span>').join("")+'</div>';}
   else if(currentRoom.game_type==="mafia"){
     const role=s.roles?.[id], dead=s.dead||[], alive=members.filter(p=>!dead.includes(p.user_id));
     html+='<div class="game-progress"><span>ROUND '+(s.round||1)+'</span><b>'+alive.length+'명 생존</b></div><h3>'+(s.phase==="night"?"밤이 됐어":"마피아 토론")+'</h3><div class="role-card '+(role==="mafia"?"role-mafia":"role-citizen")+'"><span>YOUR SECRET ROLE</span><strong>'+(role==="mafia"?"마피아":"시민")+'</strong><small>'+(role==="mafia"?"들키지 않고 시민을 제거해.":"토론과 투표로 마피아를 찾아내!")+'</small></div>';
@@ -89,8 +90,10 @@ function gameBody() {
       if(!s.clues?.[id])html+='<div class="clue-entry"><input class="field-control clue-input" maxlength="40" placeholder="내 힌트를 입력해 줘 (최대 40자)"><button class="primary-button" data-submit-clue>힌트 제출</button></div>';
       else html+='<p class="submitted-note">힌트를 제출했어. 다른 친구들을 기다리는 중!</p>';
     } else {
-      html+='<p>힌트를 비교해서 라이어라고 생각하는 사람에게 투표해.</p><div class="clue-list">'+members.map(p=>'<div class="clue-item"><b>'+safe(p.nickname)+'</b><span>'+safe(s.clues?.[p.user_id]||"힌트 없음")+'</span></div>').join("")+'</div>';
-      html+=members.filter(p=>p.user_id!==id).map(p=>'<button class="secondary-button game-choice" data-vote="'+p.user_id+'">'+safe(p.nickname)+' 지목</button>').join("")+actionButton("투표 결과 공개",()=>resolveLiar(s),!isHost()||Object.keys(s.votes||{}).length<members.length);
+      const voted=Object.keys(s.votes||{}).length;
+      html+='<p>힌트를 비교해서 라이어를 찾아봐. 투표 완료 '+voted+'/'+members.length+'</p><div class="clue-list">'+members.map(p=>'<div class="clue-item"><b>'+safe(p.nickname)+'</b><span>'+safe(s.clues?.[p.user_id]||"힌트 없음")+'</span></div>').join("")+'</div>';
+      if(!s.votes?.[id])html+=members.filter(p=>p.user_id!==id).map(p=>'<button class="secondary-button game-choice" data-vote="'+p.user_id+'">'+safe(p.nickname)+' 지목</button>').join("");
+      html+=actionButton("투표 결과 공개",()=>resolveLiar(s),!isHost()||voted<members.length);
     }
   } else if(currentRoom.game_type==="kart"||currentRoom.game_type==="obstacle"){
     const kart=currentRoom.game_type==="kart", mine=s.players.find(p=>p.id===id)||{};
@@ -101,7 +104,7 @@ function gameBody() {
       else html+='<div class="obstacle-card"><span class="obstacle-kicker">다가오는 장애물</span><strong>'+(mine.challenge==="jump"?"낮은 장벽":"바닥 함정")+'</strong><p>'+(mine.challenge==="jump"?"점프로 넘어가!":"슬라이드로 피해야 해!")+'</p><div class="race-controls">'+actionButton("점프",null,false)+actionButton("슬라이드",null,false)+'</div></div>';
     }
   } else if(currentRoom.game_type==="bomb"){
-    html+='<h3>폭탄 돌리기</h3><p>'+(s.holder===id?"폭탄을 가지고 있어! 시간이 끝나기 전에 넘겨!":safe(members.find(p=>p.user_id===s.holder)?.nickname||"누군가")+"에게 폭탄이 있어.")+'</p><div class="bomb-clock"><span class="bomb-clock-label">폭발까지 남은 시간</span><strong class="bomb-timer">12.0</strong><span class="bomb-clock-unit">초</span></div><p>시간이 끝나면 폭탄을 가진 사람이 탈락해.</p>';
+    html+='<div class="game-progress"><span>LAST PLAYER STANDING</span><b>'+Math.max(0,members.length-(s.dead||[]).length)+'명 생존</b></div><h3>폭탄 돌리기</h3><p>'+(s.holder===id?"폭탄을 가지고 있어! 남은 시간 안에 친구에게 넘겨!":safe(members.find(p=>p.user_id===s.holder)?.nickname||"누군가")+"에게 폭탄이 있어.")+'</p><div class="bomb-clock"><span class="bomb-clock-label">폭발까지 남은 시간</span><strong class="bomb-timer">12.0</strong><span class="bomb-clock-unit">초</span></div><p>폭탄을 넘겨도 카운트다운은 초기화되지 않아. 시간이 끝나면 소지자가 탈락해.</p>';
     if(s.holder===id) html+=members.filter(p=>p.user_id!==id&&!s.dead.includes(p.user_id)).map(p=>'<button class="secondary-button game-choice" data-pass="'+p.user_id+'">'+safe(p.nickname)+'에게 전달</button>').join("");
   } else if(currentRoom.game_type==="nunchi"){
     const mineChosen=Object.prototype.hasOwnProperty.call(s.choices||{},id);
@@ -156,7 +159,7 @@ async function showRoom(room){
     if(!currentRoom||currentRoom.game_type!=="bomb"||!session||session.phase==="finished")return;
     const timer=root().querySelector(".bomb-timer");
     const remaining=Math.max(0,((session.state?.deadline||Date.now())-Date.now())/1000);
-    if(timer)timer.textContent=remaining.toFixed(1);
+    if(timer){timer.textContent=remaining.toFixed(1);const clock=timer.closest(".bomb-clock");if(clock)clock.classList.toggle("urgent",remaining<=4);}
     const now=Date.now();
     if(remaining<=0&&!bombResolving&&now-bombLastCheck>900){
       bombResolving=true;bombLastCheck=now;
