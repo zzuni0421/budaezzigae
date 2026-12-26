@@ -174,9 +174,9 @@ footer{border-top:1px solid #eee5dc;padding:20px 3.5%;display:flex;align-items:c
 .race3d-labels{position:absolute;z-index:2;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
 .race3d-labels span{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 8px;border:1px solid #ffffff80;border-radius:7px;background:#253a4ac9;color:#fff;font-size:9px;font-weight:800}
 .race3d-labels span.is-me{background:#e97852;color:#fff}
-.race3d-touch{position:absolute;z-index:3;right:12px;bottom:12px;left:12px;display:none;grid-template-columns:repeat(4,1fr);gap:8px;pointer-events:none}
+.race3d-touch{position:absolute;z-index:3;right:12px;bottom:12px;left:12px;display:none;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;pointer-events:none}
 .race3d-touch button{min-height:48px;border:1px solid #ffffff8c;border-radius:12px;background:#172c3bd9;color:white;font-size:13px;font-weight:900;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
-.race3d-touch .touch-jump{background:#d87551}
+.race3d-touch .touch-jump{background:#d87551}.race3d-touch .touch-special{background:#9674b9}
 .race3d-touch .touch-go{background:#477f9e}
 @media(hover:none),(max-width:700px){.race3d-touch{display:grid}.race3d-stage{height:64vh;min-height:400px;max-height:620px}.race3d-hud{top:9px;left:9px}.race3d-labels{top:9px;right:9px}}
 @media(max-width:420px){.race3d-shell{padding:7px}.race3d-stage{min-height:390px}.race3d-touch{gap:5px;right:8px;left:8px;bottom:8px}.race3d-touch button{min-height:44px;font-size:11px}.race3d-intro>small{font-size:9px}}
